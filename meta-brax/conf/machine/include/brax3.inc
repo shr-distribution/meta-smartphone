@@ -69,9 +69,9 @@ PREFERRED_VERSION_pulseaudio-modules-droid = "17.0.103%"
 
 VIRTUAL-RUNTIME_android-system-image = ""
 
-IMAGE_FSTYPES += "tar.gz ext4 userdataimg"
+IMAGE_FSTYPES += "tar.gz ext4"
 IMAGE_ROOTFS_EXTRA_SPACE = "200000"
-IMAGE_CLASSES += "userdataimg"
+
 # boot and, beside it, init_boot (the fastboot package writes init_<partition>
 # when meta-android-halium.inc names an init_boot image).
 FASTBOOT_BOOT_PARTITIONS = "boot"
