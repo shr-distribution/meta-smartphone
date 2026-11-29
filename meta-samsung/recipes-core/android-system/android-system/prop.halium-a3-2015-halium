@@ -1,0 +1,10 @@
+# Galaxy A3 (2015) Android property overrides, bind-mounted over /system/etc/prop.halium (see the
+# prop.halium entry in the android-system lxc-config), so init has them before ril-daemon starts.
+
+# The Samsung RIL library for the single-SIM slot. LineageOS sets this in msm8916-common's
+# system.prop, which the 16.0 GSI replaces. Without it /vendor/bin/hw/rild (ril-daemon, no -l)
+# loads no RIL and sleeps for ever, IRadio/slot1 never registers, and the only radio left is
+# ril-daemon2's slot2 (29 Nov 2026). Android 11's rild reads vendor.rild.libpath; this vendor's
+# reads rild.libpath (setting only the vendor. one changed nothing on the phone), so set both.
+rild.libpath=/vendor/lib/libsec-ril.so
+vendor.rild.libpath=/vendor/lib/libsec-ril.so
