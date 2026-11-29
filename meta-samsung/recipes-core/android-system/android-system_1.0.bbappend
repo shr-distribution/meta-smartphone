@@ -17,6 +17,17 @@ do_install:append:sm-t220() {
 
 FILES:${PN}:append:sm-t220 = " ${libdir}/droid-system-overlay"
 
+# Galaxy A3 (2015), Halium: the RIL library path the GSI lost; see the file.
+SRC_URI:append:a3-2015-halium = " file://prop.halium-a3-2015-halium"
+
+do_install:append:a3-2015-halium() {
+    install -d ${D}${libdir}/droid-system-overlay/etc
+    install -m 0644 ${UNPACKDIR}/prop.halium-a3-2015-halium \
+        ${D}${libdir}/droid-system-overlay/etc/prop.halium
+}
+
+FILES:${PN}:append:a3-2015-halium = " ${libdir}/droid-system-overlay"
+
 # SM-T520: the list of vendor services to stub out (see the file for why). 50-stub-services picks it by the
 # codename in the vendor build.prop, n2awifi, from stubbed-services.d.
 SRC_URI:append:sm-t520 = " file://stubbed-services-n2awifi"
