@@ -199,15 +199,33 @@ there by android-system-image-a3-2015-halium:
 
 - Bluetooth address: the controller keeps its default instead of the EFS one.
 - perfd does not link (`__android_log_print` missing); harmless so far.
-- Telephony: not working yet (29 Nov 2026, SM-A300FU, Vodafone SIM). Fixed so far: rild for slot 1 had
-  no RIL library (rild.libpath, now in prop.halium-a3-2015-halium) and start-android-hals.sh started the
-  dual-SIM ril-daemon2 (now skipped in the deviceinfo, with deviceinfo_binder_slots="slot1"). With those,
-  IRadio@1.1/slot1 registers and oFono opens it, but libsec-ril stays at radio state UNAVAILABLE
-  (getDeviceIdentity and setRadioPower answer RADIO_NOT_AVAILABLE) on a freshly booted modem: QMI comes up
-  (services 0 to 10 report versions) but the UIM service (11) never does, and the library has "Failed to
-  update radio state: no SIM manager". Next: why UIM does not come up (qmuxd ports, the modem's own
-  UIM state, what else Lineage's init did for it). No IMS on this vendor at all, so no VoLTE or Wi-Fi
-  calling.
+- Telephony: not working yet (29 Nov 2026, SM-A300FU, Vodafone SIM; the SIM has no PIN). Four faults, two
+  of them below Android:
+  1. rild for slot 1 had no RIL library: rild.libpath, now in prop.halium-a3-2015-halium.
+  2. start-android-hals.sh started the dual-SIM ril-daemon2: now skipped in the deviceinfo, with
+     deviceinfo_binder_slots="slot1".
+  3. libsec-ril deadlocked in its own start-up, which is what kept it at RADIO_NOT_AVAILABLE. (An earlier
+     note here said the modem's UIM service never comes up; that was wrong: the RIL allocates its UIM
+     client, it just never got as far as using it.) It calls pthread_mutexattr_settype() at 11 places on
+     a stack attr it never initialises; with the GSI's bionic its recursive list mutexes come out as
+     plain ones, and the start-up thread locks one of them twice (GsmPowerManager::Initialize ->
+     Registrant::Register -> Registrant::IsExist -> List::GetHeadPosition, mutex state 0x2, no owner).
+     android-system-image-a3-2015-halium now patches those calls in a copy of the library
+     (patch-libsec-ril.py), and the 80-a3-sec-ril pre-start hook binds it over the vendor's. With it,
+     on the phone (bound by hand, the same mount the hook makes): radio state 10 (on), the IMEI, the USIM
+     read (app state READY, PIN1 disabled) and oFono's SimManager Present, and the RIL logs the modem
+     registered on LTE with signal.
+  4. The 3.10 kernel's binder strands the RIL's answers in oFono. On BC_FREE_BUFFER it moves the next
+     oneway transaction for the node onto the freeing thread's todo list; libgbinder frees buffers from
+     ofonod's main thread, which never reads, so after a few answers everything queues behind one
+     transaction that nobody picks up (debugfs: "pending transaction ... to <ofonod>:0" under the main
+     thread, async transactions piling up on the response node), and oFono times out getIccCardStatus,
+     the registration queries and the rest. Which answer gets stuck varies from run to run. The fix
+     (queue it on proc->todo and wake the process, as the 4.9 driver does) is a commit for
+     shr-distribution/linux a3-2015/3.10/lineage-18.1 that is not pushed yet, so the SRCREV here still
+     lacks it. goyavewifi's 3.10 and the 3.4 kernels (hammerhead, mako, tenderloin, sm-t520) have the
+     same line; not checked whether their telephony hits it.
+  No IMS on this vendor at all, so no VoLTE or Wi-Fi calling.
 - Video recording not tested.
 - android-kernel-bootimg's postinst wrote over lk2nd once (fixed in the recipe: it now writes 512 KiB in
   when the partition starts with lk2nd).

@@ -28,6 +28,14 @@ do_install:append:a3-2015-halium() {
 
 FILES:${PN}:append:a3-2015-halium = " ${libdir}/droid-system-overlay"
 
+# Galaxy A3 (2015): binds the RIL library android-system-image-a3-2015-halium patches over the vendor's;
+# see the file.
+SRC_URI:append:a3-2015-halium = " file://80-a3-sec-ril"
+
+do_install:append:a3-2015-halium() {
+    install -m 0755 ${UNPACKDIR}/80-a3-sec-ril ${D}${localstatedir}/lib/lxc/android/pre-start.d/
+}
+
 # SM-T520: the list of vendor services to stub out (see the file for why). 50-stub-services picks it by the
 # codename in the vendor build.prop, n2awifi, from stubbed-services.d.
 SRC_URI:append:sm-t520 = " file://stubbed-services-n2awifi"

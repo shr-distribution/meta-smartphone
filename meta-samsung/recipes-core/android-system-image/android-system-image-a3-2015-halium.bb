@@ -109,3 +109,25 @@ HALIUM_LEGACY_EXTRA_FILES += "zz-a3-bluetooth-efs.rc:/etc/init/zz-a3-bluetooth-e
 require recipes-core/android-system-image/android-system-image-legacy-a9-shim.inc
 SRC_URI += "file://zz-a3-camera-textrel.rc"
 HALIUM_LEGACY_EXTRA_FILES += "zz-a3-camera-textrel.rc:/etc/init/zz-a3-camera-textrel.rc:644"
+
+# The RIL (libsec-ril.so, Samsung's A300FU library) never initialises the pthread_mutexattr_t it hands
+# pthread_mutex_init, and with the GSI's bionic its recursive list mutexes come out as plain ones: the RIL
+# deadlocks in its own start-up and answers RADIO_NOT_AVAILABLE for ever (29 Nov 2026); see
+# patch-libsec-ril.py. The published vendor image stays as it is: the library is taken from it here, patched
+# at its 11 pthread_mutexattr_settype() calls, and the 80-a3-sec-ril pre-start hook (android-system)
+# bind-mounts the copy over the vendor's before the container starts. It sits next to vndservicemanager, the
+# other file this recipe puts over the vendor's, not in a library directory of the host.
+SRC_URI += "file://patch-libsec-ril.py"
+inherit python3native
+
+do_install:append() {
+    debugfs -R "dump /lib/libsec-ril.so ${B}/libsec-ril.so.vendor" ${UNPACKDIR}/vendor.img
+    ${PYTHON} ${UNPACKDIR}/patch-libsec-ril.py ${B}/libsec-ril.so.vendor ${B}/libsec-ril.so
+    install -d ${D}${localstatedir}/lib/lxc/android/vendor-overlay/lib
+    install -m 0644 ${B}/libsec-ril.so ${D}${localstatedir}/lib/lxc/android/vendor-overlay/lib/libsec-ril.so
+}
+
+# A bionic library the host never links: it must reach the device byte for byte as patched (no strip, no
+# debug split) and must not register as a host shared library.
+INHIBIT_PACKAGE_STRIP_FILES += "${PKGD}${localstatedir}/lib/lxc/android/vendor-overlay/lib/libsec-ril.so"
+EXCLUDE_FROM_SHLIBS = "1"
