@@ -1,0 +1,22 @@
+# Mi A1 (tissot) Android property overrides, bind-mounted over /system/etc/prop.halium (see the
+# prop.halium entry in the android-system lxc-config), so init has them before qcrild, cnd and
+# netmgrd start.
+#
+# The phone's own LineageOS 16 system.prop set these; the Halium 16 GSI that replaced that system
+# does not. Only properties the vendor's native code reads are carried over (checked with strings
+# on the vendor image of halium-luneos-9.0-20260901-1-tissot, 29 Nov 2026); the ones read only by
+# the Android telephony framework (service.qti.ims.enabled, persist.dbg.*_avail_ovr) are left out.
+# Not yet tested on the phone.
+
+# qcril (libril-qc-hal-qmi.so, libril-qc-qmi-1.so)
+persist.radio.multisim.config=dsds
+persist.vendor.radio.apm_sim_not_pwdn=1
+persist.vendor.radio.rat_on=combine
+persist.vendor.radio.custom_ecc=1
+persist.vendor.radio.sib16_support=1
+
+# cnd / libcne.so: the connectivity engine that Wi-Fi calling needs
+persist.vendor.cne.feature=1
+
+# qti (vendor/bin/qti)
+persist.vendor.data.mode=concurrent

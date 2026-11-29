@@ -1,6 +1,9 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
 PR:append:surya = ".1"
+# tissot-halium: ".3", not ".1". meta-luneos appends ".2" to every machine, so the
+# image before prop.halium-tissot was r15.2, and r15.1.2 would sort below it.
+PR:append:tissot-halium = ".3"
 
 # surya's stub list, under the per-codename directory 50-stub-services looks
 # in. The phone runs either the generic halium-arm64 rootfs or an image built
@@ -32,3 +35,14 @@ do_install:append:halium-arm64() {
 do_install:append:surya() {
     xiaomi_install_stubs
 }
+
+# Mi A1 (tissot), Halium: the radio and connectivity properties the GSI lost; see the file.
+SRC_URI:append:tissot-halium = " file://prop.halium-tissot"
+
+do_install:append:tissot-halium() {
+    install -d ${D}${libdir}/droid-system-overlay/etc
+    install -m 0644 ${UNPACKDIR}/prop.halium-tissot \
+        ${D}${libdir}/droid-system-overlay/etc/prop.halium
+}
+
+FILES:${PN}:append:tissot-halium = " ${libdir}/droid-system-overlay"
