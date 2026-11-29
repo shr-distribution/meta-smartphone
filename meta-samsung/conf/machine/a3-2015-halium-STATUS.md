@@ -199,7 +199,15 @@ there by android-system-image-a3-2015-halium:
 
 - Bluetooth address: the controller keeps its default instead of the EFS one.
 - perfd does not link (`__android_log_print` missing); harmless so far.
-- Telephony on top of the working modem (rild runs; not tested end to end).
+- Telephony: not working yet (29 Nov 2026, SM-A300FU, Vodafone SIM). Fixed so far: rild for slot 1 had
+  no RIL library (rild.libpath, now in prop.halium-a3-2015-halium) and start-android-hals.sh started the
+  dual-SIM ril-daemon2 (now skipped in the deviceinfo, with deviceinfo_binder_slots="slot1"). With those,
+  IRadio@1.1/slot1 registers and oFono opens it, but libsec-ril stays at radio state UNAVAILABLE
+  (getDeviceIdentity and setRadioPower answer RADIO_NOT_AVAILABLE) on a freshly booted modem: QMI comes up
+  (services 0 to 10 report versions) but the UIM service (11) never does, and the library has "Failed to
+  update radio state: no SIM manager". Next: why UIM does not come up (qmuxd ports, the modem's own
+  UIM state, what else Lineage's init did for it). No IMS on this vendor at all, so no VoLTE or Wi-Fi
+  calling.
 - Video recording not tested.
 - android-kernel-bootimg's postinst wrote over lk2nd once (fixed in the recipe: it now writes 512 KiB in
   when the partition starts with lk2nd).

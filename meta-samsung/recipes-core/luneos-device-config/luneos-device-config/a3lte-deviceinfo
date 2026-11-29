@@ -33,7 +33,16 @@ deviceinfo_force_hwc2="1"
 # execute wcnss_wlan_power"), the WCNSS control channel never comes up, and neither the WLAN driver
 # (ENODEV on every start) nor Bluetooth work (8 Oct 2026). Bluetooth goes through the HAL and bluebinder,
 # which do not need it.
-deviceinfo_android_skip_services="vendor.wifi_hal_legacy hciattach"
+# ril-daemon2 is the second SIM's RIL (libsec-ril-dsds.so -c 2). init starts it only when
+# ro.multisim.simslotcount=2, which LineageOS' libinit_msm8916 sets from /proc/simslot_count on
+# dual-SIM models and which does not run under the GSI; start-android-hals.sh starts disabled
+# services on purpose, so it ran on the single-SIM SM-A300FU as the only RIL and the generated
+# binder.conf named slot2 alone (29 Nov 2026). Skipping it suits every single-SIM A3 (2015);
+# a dual-SIM model (SM-A300H/DS and the like) would need it back.
+deviceinfo_android_skip_services="vendor.wifi_hal_legacy hciattach ril-daemon2"
+
+# One SIM slot. Stated outright so binder.conf does not depend on which RIL registers first.
+deviceinfo_binder_slots="slot1"
 
 # The rt5033 fuel gauge reports a percentage and a voltage but no capacity (charge_now 1, no
 # charge_full), so batteryd showed 0.001 mAh of -1. The pack's rating, from LineageOS' a3lte
