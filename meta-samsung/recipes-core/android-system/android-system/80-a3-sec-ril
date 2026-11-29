@@ -1,0 +1,32 @@
+#!/bin/sh
+
+# Galaxy A3 (2015): put the patched RIL library over the vendor's.
+#
+# Samsung's libsec-ril.so never initialises the pthread_mutexattr_t it gives
+# pthread_mutex_init, and on the GSI's bionic its recursive mutexes come out
+# as plain ones, so the RIL deadlocks in its own start-up and answers
+# RADIO_NOT_AVAILABLE to everything. android-system-image-a3-2015-halium takes
+# the library out of the vendor image and patches it (patch-libsec-ril.py
+# there); this binds that copy over /vendor/lib/libsec-ril.so.
+#
+# Done on the host path: the container's /vendor is a bind of /android/vendor
+# that receives its mounts (it is its slave), so the container sees the copy
+# too, and rild, which init starts later, loads it.
+
+lib=/var/lib/lxc/android/vendor-overlay/lib/libsec-ril.so
+target=/android/vendor/lib/libsec-ril.so
+
+[ -e "$lib" ] && [ -e "$target" ] || exit 0
+
+# A container restart runs this again; bind once.
+if grep -q " $target " /proc/self/mountinfo; then
+    exit 0
+fi
+
+if mount --bind "$lib" "$target"; then
+    echo "$(basename "$0"): bound the patched libsec-ril.so over the vendor's"
+else
+    echo "$(basename "$0"): could not bind $lib over $target"
+fi
+
+exit 0
