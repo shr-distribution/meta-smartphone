@@ -144,6 +144,16 @@ deviceinfo_bluebinder_ext_features_page_2_mask="0x0400000000000000"
 # traffic in. Without those it stays on LTE, as before.
 deviceinfo_binder_ext_plugin="mtk:wfcPreference=wifi"
 
+# IRadio 1.6, above the 1.4 the generator caps everyone at (see
+# 40-ofono-binder). Tested on 29 Nov 2026 with Lebara: SIM, LTE registration
+# and signal (the same as at 1.4, side by side), mobile data, Settings' mobile
+# data switch (com.palm.wan) off and on, IMS calls, circuit-switched calls out
+# and in with DTMF (on 2G with Wi-Fi off), SMS, a switch to 2G and back,
+# data with the screen off, and a cold boot. Of five incoming circuit-switched
+# calls the first could not be answered (acceptCall got no reply); the other
+# four could, and so could the one at 1.4.
+deviceinfo_binder_radio_interface="1.6"
+
 # --- the BlackBerry toolbelt ------------------------------------------------
 # What the four toolbelt keys mean, where they differ from the obvious reading.
 #
