@@ -54,6 +54,11 @@ deviceinfo_binder_radio_interface="1.1"
 # on Odido LTE and brought up a data call with an address and traffic (29 Nov 2026).
 deviceinfo_binder_allow_data_req="off"
 
+# libsec-ril does no IMS (no IImsRadio, IRadio 1.0/1.1 only), so VoWiFi runs on the host: the
+# luneos-vowifi ePDG tunnel with EAP-AKA through oFono, and an IMS client on top. The tunnel came up
+# on Vodafone NL with inner address and P-CSCFs, and a REGISTER got 200 OK (30 Nov 2026).
+deviceinfo_vowifi_userspace="true"
+
 # The rt5033 fuel gauge reports a percentage and a voltage but no capacity (charge_now 1, no
 # charge_full), so batteryd showed 0.001 mAh of -1. The pack's rating, from LineageOS' a3lte
 # power_profile.xml (battery.capacity). nyx takes the design figure only together with a full one,
