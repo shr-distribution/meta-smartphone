@@ -1,0 +1,52 @@
+#!/bin/sh
+
+# Give Samsung's RIL the APN table it reads from Android's telephony provider.
+#
+# libsec-ril looks the APN to attach with up in
+# /data/data/com.android.providers.telephony/databases/telephony.db itself. Android's telephony
+# provider creates that database; under Halium nothing does, so the RIL logs "read Attach Apn from
+# DB failed", retries every second, and refuses every SETUP_DATA_CALL with "Refresh apn is
+# ongoing". samsung-ril-apn-db builds the table from mobile-broadband-provider-info; this puts it
+# in place, again on every start, so an updated package replaces the old table.
+#
+# Done on the host path: LXC binds /android/data onto the container's /data after the pre-start
+# hooks have run (see 70-fpdata-dirs).
+
+DATA=/android/data
+src=/usr/share/samsung-ril-apn-db/telephony.db
+dir=${DATA}/data/com.android.providers.telephony/databases
+db=${dir}/telephony.db
+
+[ -e "$src" ] || exit 0
+
+# Only for a vendor with Samsung's RIL.
+[ -e /android/vendor/lib/libsec-ril.so ] || [ -e /android/vendor/lib64/libsec-ril.so ] || exit 0
+
+if ! grep -q " ${DATA} " /proc/self/mounts; then
+    echo "$(basename "$0"): ${DATA} not mounted, skipping"
+    exit 0
+fi
+
+cmp -s "$src" "$db" && exit 0
+
+# Android's ids, numeric: 1000 system owns /data/data (init.rc), 1001 radio runs rild. The
+# provider's directories are 0771 and the database 0660, as Android's telephony provider leaves
+# them.
+if [ ! -d "${DATA}/data" ]; then
+    mkdir -p "${DATA}/data" && chown 1000:1000 "${DATA}/data" && chmod 0771 "${DATA}/data"
+fi
+mkdir -p "$dir" || exit 0
+chown 1001:1001 "${dir%/databases}" "$dir"
+chmod 0771 "${dir%/databases}" "$dir"
+
+if cp "$src" "${db}.new" && chown 1001:1001 "${db}.new" && chmod 0660 "${db}.new" &&
+        mv -f "${db}.new" "$db"; then
+    # A journal left beside an older copy does not belong to this one.
+    rm -f "${db}-journal" "${db}-wal" "${db}-shm"
+    echo "$(basename "$0"): installed the APN table for libsec-ril"
+else
+    rm -f "${db}.new"
+    echo "$(basename "$0"): could not install $db"
+fi
+
+exit 0
