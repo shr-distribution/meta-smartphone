@@ -1,11 +1,12 @@
 #-----------------------------------------------------------------------------
 # Everything the Unihertz MT6771 machines share.
 #
-# All three Titans - Titan, Titan Pocket, Titan Slim - are the same SoC
-# (MediaTek Helio P60/P70 = MT6771), the same arm64 4.14 ALPS BSP family, the
-# same boot geometry and the same install story. What differs per machine is
-# the kernel branch, the defconfig, the dtb, the panel and the os_version
-# stamped into the boot header. Those live in the machine .conf; everything
+# All three Titans are MediaTek's mt6771 platform - the Titan a Helio P60
+# (MT6771), the Titan Pocket and Titan Slim a Helio P70 (MT6771T) - with
+# the same arm64 4.14 ALPS BSP family, the same boot geometry and the same
+# install story. What differs per machine is the kernel branch, the
+# defconfig, the dtb, the panel and the os_version stamped into the boot
+# header. Those live in the machine .conf; everything
 # else is here.
 #
 # These machines exist to build the *boot image*, the way halium-arm64.conf
