@@ -227,6 +227,19 @@ if [ -e "$sys_vendor" ] && ! mountpoint -q "$ANDROID_ROOT/vendor" 2>/dev/null \
     fi
 fi
 
+# Last resort: the oem partition. Devices that launched without a vendor
+# partition and were made Treble by their ROM put the vendor there instead (the
+# Sony loire phones under LineageOS 20, suzu: "/dev/block/by-name/oem /vendor"
+# in fstab.qcom, with the devicetree fstab node deleted, so neither lookup above
+# finds it). It cannot be a per-device setting: the codename that selects an
+# adaptation is read from this very vendor's build.prop. It comes after every
+# other lookup, so a device with a vendor partition of any kind never gets here,
+# and an oem partition holding something else has no /build.prop and is
+# unmounted again by the check.
+try_mount_validated "$ANDROID_ROOT/vendor" "/build.prop" \
+    "$(find_partition_path oem)" \
+    || log "no vendor partition found"
+
 # --- vendor_dlkm and odm (Android 10/11+, usually logical) ------------------
 # On the host, not under $ANDROID_ROOT, for the same reason as the APEXes:
 # $ANDROID_ROOT is the container's rootfs and LXC drops anything mounted there
