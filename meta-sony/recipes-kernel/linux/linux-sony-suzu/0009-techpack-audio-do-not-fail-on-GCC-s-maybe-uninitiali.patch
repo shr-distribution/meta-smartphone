@@ -1,0 +1,231 @@
+From cba363a277fd5b960ba15b12110d572e6ca7665e Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Mon, 30 Nov 2026 10:34:15 +0100
+Subject: [PATCH] techpack: audio: do not fail on GCC's maybe-uninitialized
+ false positives
+
+Every techpack/audio Kbuild adds -Werror to its flags unconditionally,
+whatever CONFIG_CC_WERROR says. Built with GCC 15 (OE), three files stop on
+
+	include/linux/thread_info.h: error: 'lbuf' may be used uninitialized
+	  [-Werror=maybe-uninitialized]
+	  inlined from 'copy_from_user' ... 'codec_debug_write'
+
+lbuf is the destination of copy_from_user(); check_object_size() takes the
+pointer as const void *, which GCC 12 and later read as a use of the
+uninitialised buffer. LineageOS builds this tree with clang, which does not
+warn.
+
+Demote only maybe-uninitialized to a warning, through cc-option, and keep
+-Werror for every other class: the same tree also had a memset of a quarter
+of its buffer and an always-false NULL test, which are fixed at source
+instead.
+
+Upstream-Status: Inappropriate [GCC build of a clang-built vendor tree]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ techpack/audio/asoc/Kbuild                   | 8 ++++++++
+ techpack/audio/asoc/codecs/Kbuild            | 8 ++++++++
+ techpack/audio/asoc/codecs/msm_bg/Kbuild     | 8 ++++++++
+ techpack/audio/asoc/codecs/msm_sdw/Kbuild    | 8 ++++++++
+ techpack/audio/asoc/codecs/sdm660_cdc/Kbuild | 8 ++++++++
+ techpack/audio/asoc/codecs/wcd934x/Kbuild    | 8 ++++++++
+ techpack/audio/dsp/Kbuild                    | 8 ++++++++
+ techpack/audio/dsp/codecs/Kbuild             | 8 ++++++++
+ techpack/audio/ipc/Kbuild                    | 8 ++++++++
+ techpack/audio/soc/Kbuild                    | 8 ++++++++
+ 10 files changed, 80 insertions(+)
+
+diff --git a/techpack/audio/asoc/Kbuild b/techpack/audio/asoc/Kbuild
+index 78f67860a..dc914d803 100644
+--- a/techpack/audio/asoc/Kbuild
++++ b/techpack/audio/asoc/Kbuild
+@@ -211,6 +211,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/asoc/codecs/Kbuild b/techpack/audio/asoc/codecs/Kbuild
+index ab5b26d40..f43525525 100644
+--- a/techpack/audio/asoc/codecs/Kbuild
++++ b/techpack/audio/asoc/codecs/Kbuild
+@@ -176,6 +176,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/asoc/codecs/msm_bg/Kbuild b/techpack/audio/asoc/codecs/msm_bg/Kbuild
+index 7b0a5a984..193247f0a 100644
+--- a/techpack/audio/asoc/codecs/msm_bg/Kbuild
++++ b/techpack/audio/asoc/codecs/msm_bg/Kbuild
+@@ -69,6 +69,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/asoc/codecs/msm_sdw/Kbuild b/techpack/audio/asoc/codecs/msm_sdw/Kbuild
+index 323d895b4..e0141edf5 100644
+--- a/techpack/audio/asoc/codecs/msm_sdw/Kbuild
++++ b/techpack/audio/asoc/codecs/msm_sdw/Kbuild
+@@ -96,6 +96,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/asoc/codecs/sdm660_cdc/Kbuild b/techpack/audio/asoc/codecs/sdm660_cdc/Kbuild
+index 8be6ceac6..0c7a5dcd5 100644
+--- a/techpack/audio/asoc/codecs/sdm660_cdc/Kbuild
++++ b/techpack/audio/asoc/codecs/sdm660_cdc/Kbuild
+@@ -115,6 +115,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/asoc/codecs/wcd934x/Kbuild b/techpack/audio/asoc/codecs/wcd934x/Kbuild
+index eadaf35a0..f6dcf9abc 100644
+--- a/techpack/audio/asoc/codecs/wcd934x/Kbuild
++++ b/techpack/audio/asoc/codecs/wcd934x/Kbuild
+@@ -82,6 +82,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/dsp/Kbuild b/techpack/audio/dsp/Kbuild
+index e1a683254..17a1a201c 100644
+--- a/techpack/audio/dsp/Kbuild
++++ b/techpack/audio/dsp/Kbuild
+@@ -138,6 +138,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/dsp/codecs/Kbuild b/techpack/audio/dsp/codecs/Kbuild
+index d754cc06f..649132763 100644
+--- a/techpack/audio/dsp/codecs/Kbuild
++++ b/techpack/audio/dsp/codecs/Kbuild
+@@ -129,6 +129,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ # Currently, for versions of gcc which support it, the kernel Makefile
+ # is disabling the maybe-uninitialized warning.  Re-enable it for the
+ # AUDIO driver.  Note that we must use EXTRA_CFLAGS here so that it
+diff --git a/techpack/audio/ipc/Kbuild b/techpack/audio/ipc/Kbuild
+index c5e86949d..cdbb00aee 100644
+--- a/techpack/audio/ipc/Kbuild
++++ b/techpack/audio/ipc/Kbuild
+@@ -158,6 +158,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ ifeq ($(KERNEL_BUILD), 0)
+ 
+ ifneq ($(TOP), )
+diff --git a/techpack/audio/soc/Kbuild b/techpack/audio/soc/Kbuild
+index abca7061e..b7d04193c 100644
+--- a/techpack/audio/soc/Kbuild
++++ b/techpack/audio/soc/Kbuild
+@@ -119,6 +119,14 @@ CDEFINES +=	-DANI_LITTLE_BYTE_ENDIAN \
+ 
+ KBUILD_CPPFLAGS += $(CDEFINES)
+ 
++# GCC 12+ reports the destination of copy_from_user() as "may be used
++# uninitialized" (check_object_size() takes it as a const void *). Keep -Werror
++# for everything else; see the commit message.
++# Evaluated once (:=): cc-option reads KBUILD_CPPFLAGS, so calling it inside
++# "KBUILD_CPPFLAGS +=" makes the variable reference itself.
++luneos_wno_maybe_uninit := $(call cc-option,-Wno-error=maybe-uninitialized)
++KBUILD_CPPFLAGS += $(luneos_wno_maybe_uninit)
++
+ ifeq ($(KERNEL_BUILD), 0)
+ KBUILD_EXTRA_SYMBOLS +=$(OUT)/obj/vendor/qcom/opensource/audio-kernel/dsp/Module.symvers
+ endif
+-- 
+2.53.0
+
