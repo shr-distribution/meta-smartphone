@@ -1,0 +1,120 @@
+From c1a3aff2936d717fe0ec2fae9cab537bca70562c Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Mon, 30 Nov 2026 11:05:10 +0100
+Subject: [PATCH] treewide: give parameterless functions a (void) prototype
+
+Seven definitions are written with an empty parameter list, which in C is
+an old-style declaration without a prototype. 4.9's top-level Makefile
+builds with -Werror=strict-prototypes, and clang 15 and later report every
+such definition under it, so clang 21 stops on:
+
+  techpack/audio/asoc/voice_svc.c        voice_svc_dummy_reg()
+  drivers/video/fbdev/msm/mdss_util.c    mdss_get_util_intf()
+  drivers/video/fbdev/msm/mdss_mdp.c     mdss_intr_line()
+  drivers/net/wireless/bcmdhd/wl_cfg_btcoex.c  wl_cfg80211_btcoex_deinit()
+  drivers/net/wireless/bcmdhd/wl_cfg80211.c    wl_fw_assoc_timeout_init(),
+                                               wl_fw_assoc_timeout_cancel()
+  drivers/net/wireless/bcmdhd/dhd_linux_platdev.c dhd_wifi_platform_load()
+
+None takes arguments; spell that (void). No change in generated code.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ drivers/net/wireless/bcmdhd/dhd_linux_platdev.c | 2 +-
+ drivers/net/wireless/bcmdhd/wl_cfg80211.c       | 4 ++--
+ drivers/net/wireless/bcmdhd/wl_cfg_btcoex.c     | 2 +-
+ drivers/video/fbdev/msm/mdss_mdp.c              | 2 +-
+ drivers/video/fbdev/msm/mdss_util.c             | 2 +-
+ techpack/audio/asoc/voice_svc.c                 | 2 +-
+ 6 files changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/net/wireless/bcmdhd/dhd_linux_platdev.c b/drivers/net/wireless/bcmdhd/dhd_linux_platdev.c
+index b2aecdb7e..92a3a835b 100644
+--- a/drivers/net/wireless/bcmdhd/dhd_linux_platdev.c
++++ b/drivers/net/wireless/bcmdhd/dhd_linux_platdev.c
+@@ -838,7 +838,7 @@ static int dhd_wifi_platform_load_usb(void)
+ 	return 0;
+ }
+ 
+-static int dhd_wifi_platform_load()
++static int dhd_wifi_platform_load(void)
+ {
+ 	int err = 0;
+ 
+diff --git a/drivers/net/wireless/bcmdhd/wl_cfg80211.c b/drivers/net/wireless/bcmdhd/wl_cfg80211.c
+index 13fc55161..5427c5981 100644
+--- a/drivers/net/wireless/bcmdhd/wl_cfg80211.c
++++ b/drivers/net/wireless/bcmdhd/wl_cfg80211.c
+@@ -5561,14 +5561,14 @@ fw_assoc_timeout_fn(struct work_struct *work)
+ }
+ 
+ void
+-wl_fw_assoc_timeout_init()
++wl_fw_assoc_timeout_init(void)
+ {
+ 	INIT_DELAYED_WORK(&fw_assoc_timeout.delay_work, fw_assoc_timeout_fn);
+ 	fw_assoc_timeout.fw_assoc_watchdog_started = FALSE;
+ }
+ 
+ void
+-wl_fw_assoc_timeout_cancel()
++wl_fw_assoc_timeout_cancel(void)
+ {
+ 	if (delayed_work_pending(&fw_assoc_timeout.delay_work)) {
+ 		WL_ERR(("cancelling fw_assoc_watchdog work\n"));
+diff --git a/drivers/net/wireless/bcmdhd/wl_cfg_btcoex.c b/drivers/net/wireless/bcmdhd/wl_cfg_btcoex.c
+index 2169f4b63..6f10c2f46 100644
+--- a/drivers/net/wireless/bcmdhd/wl_cfg_btcoex.c
++++ b/drivers/net/wireless/bcmdhd/wl_cfg_btcoex.c
+@@ -407,7 +407,7 @@ void* wl_cfg80211_btcoex_init(struct net_device *ndev)
+ 	return btco_inf;
+ }
+ 
+-void wl_cfg80211_btcoex_deinit()
++void wl_cfg80211_btcoex_deinit(void)
+ {
+ 	if (!btcoex_info_loc)
+ 		return;
+diff --git a/drivers/video/fbdev/msm/mdss_mdp.c b/drivers/video/fbdev/msm/mdss_mdp.c
+index f6193be9d..7a1c283b7 100644
+--- a/drivers/video/fbdev/msm/mdss_mdp.c
++++ b/drivers/video/fbdev/msm/mdss_mdp.c
+@@ -4677,7 +4677,7 @@ struct mdss_panel_cfg *mdss_panel_intf_type(int intf_val)
+ }
+ EXPORT_SYMBOL(mdss_panel_intf_type);
+ 
+-struct irq_info *mdss_intr_line()
++struct irq_info *mdss_intr_line(void)
+ {
+ 	return mdss_mdp_hw.irq_info;
+ }
+diff --git a/drivers/video/fbdev/msm/mdss_util.c b/drivers/video/fbdev/msm/mdss_util.c
+index a5fb8b68f..17645e62f 100644
+--- a/drivers/video/fbdev/msm/mdss_util.c
++++ b/drivers/video/fbdev/msm/mdss_util.c
+@@ -252,7 +252,7 @@ struct mdss_util_intf mdss_util = {
+ 	.display_disabled = false
+ };
+ 
+-struct mdss_util_intf *mdss_get_util_intf()
++struct mdss_util_intf *mdss_get_util_intf(void)
+ {
+ 	return &mdss_util;
+ }
+diff --git a/techpack/audio/asoc/voice_svc.c b/techpack/audio/asoc/voice_svc.c
+index edd060276..ce2797f8c 100644
+--- a/techpack/audio/asoc/voice_svc.c
++++ b/techpack/audio/asoc/voice_svc.c
+@@ -597,7 +597,7 @@ static ssize_t voice_svc_read(struct file *file, char __user *arg,
+ 	return ret;
+ }
+ 
+-static int voice_svc_dummy_reg()
++static int voice_svc_dummy_reg(void)
+ {
+ 	uint32_t src_port = APR_MAX_PORTS - 1;
+ 
+-- 
+2.53.0
+

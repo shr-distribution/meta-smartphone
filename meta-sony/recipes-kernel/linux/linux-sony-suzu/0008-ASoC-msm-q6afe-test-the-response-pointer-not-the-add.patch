@@ -1,0 +1,51 @@
+From 3aa403e8915d9b874f94c97039391267822025da Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Mon, 30 Nov 2026 10:34:03 +0100
+Subject: [PATCH 8/9] ASoC: msm: q6afe: test the response pointer, not the
+ address of its member
+
+av_dev_drift_afe_cb_handler() and sp_make_afe_callback() guard against a
+missing response with
+
+	if (!(&(resp->pdata)))
+
+The address of a struct member is never NULL, so the test is always false
+and the handlers go on to dereference resp regardless. GCC 15 reports it
+(-Werror=address, "the comparison will always evaluate as 'true'"), which
+techpack/audio/dsp/Kbuild turns into an error.
+
+Test resp itself, which is what the error message ("resp pdata is NULL")
+and the early return mean. The size of the response is checked further on,
+as before.
+
+Upstream-Status: Pending
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ techpack/audio/dsp/q6afe.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/techpack/audio/dsp/q6afe.c b/techpack/audio/dsp/q6afe.c
+index 95ec89884..4e16d5a34 100644
+--- a/techpack/audio/dsp/q6afe.c
++++ b/techpack/audio/dsp/q6afe.c
+@@ -211,7 +211,7 @@ static void av_dev_drift_afe_cb_handler(uint32_t *payload,
+ 	struct afe_av_dev_drift_get_param_resp *resp =
+ 		(struct afe_av_dev_drift_get_param_resp *) payload;
+ 
+-	if (!(&(resp->pdata))) {
++	if (!resp) {
+ 		pr_err("%s: Error: resp pdata is NULL\n", __func__);
+ 		return;
+ 	}
+@@ -242,7 +242,7 @@ static int32_t sp_make_afe_callback(uint32_t *payload, uint32_t payload_size)
+ 	struct afe_spkr_prot_calib_get_resp *resp =
+ 		(struct afe_spkr_prot_calib_get_resp *) payload;
+ 
+-	if (!(&(resp->pdata))) {
++	if (!resp) {
+ 		pr_err("%s: Error: resp pdata is NULL\n", __func__);
+ 		return -EINVAL;
+ 	}
+-- 
+2.53.0
+

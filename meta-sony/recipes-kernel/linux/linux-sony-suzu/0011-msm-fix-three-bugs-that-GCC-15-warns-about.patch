@@ -1,0 +1,75 @@
+From 86be0fac02dd277a262d918d80e019851f24484b Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Mon, 30 Nov 2026 10:50:13 +0100
+Subject: [PATCH] msm: fix three bugs that GCC 15 warns about
+
+- ipa_v2/ipa_rt.c: when no output buffer is given, the scratch buffer
+  "u32 tmp[IPA_RT_FLT_HW_RULE_BUF_SIZE/4]" is cleared with
+  memset(tmp, 0, IPA_RT_FLT_HW_RULE_BUF_SIZE/4), which is the element count,
+  not the size: only the first quarter is zeroed (-Wmemset-elt-size). Clear
+  sizeof(tmp).
+- camera_v2/common/cam_soc_api.c: in msm_camera_regulator_set_mode() the
+  "goto error" of the disable branch is indented under "if (rc < 0)" but is
+  not guarded by it (-Wmisleading-indentation), so the loop always stopped
+  after the first regulator. Brace it as the enable branch is.
+- camera_v2/msm.c: msm_probe() compares the result of
+  media_entity_pads_init() with rc ("rc == ...") instead of assigning it, then
+  tests the boolean for "< 0", which is never true (-Wbool-compare). A
+  failure went unnoticed. Assign, then test.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ drivers/media/platform/msm/camera_v2/common/cam_soc_api.c | 3 ++-
+ drivers/media/platform/msm/camera_v2/msm.c                | 4 ++--
+ drivers/platform/msm/ipa/ipa_v2/ipa_rt.c                  | 2 +-
+ 3 files changed, 5 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/media/platform/msm/camera_v2/common/cam_soc_api.c b/drivers/media/platform/msm/camera_v2/common/cam_soc_api.c
+index 834b53585..b01d00832 100644
+--- a/drivers/media/platform/msm/camera_v2/common/cam_soc_api.c
++++ b/drivers/media/platform/msm/camera_v2/common/cam_soc_api.c
+@@ -719,10 +719,11 @@ int msm_camera_regulator_set_mode(struct msm_cam_regulator *vdd_info,
+ 			} else {
+ 				rc = regulator_set_mode(tmp->vdd,
+ 					REGULATOR_MODE_NORMAL);
+-				if (rc < 0)
++				if (rc < 0) {
+ 					pr_err("regulator disable failed %d\n",
+ 						i);
+ 					goto error;
++				}
+ 			}
+ 		}
+ 		tmp++;
+diff --git a/drivers/media/platform/msm/camera_v2/msm.c b/drivers/media/platform/msm/camera_v2/msm.c
+index ca38bb4df..52b3d47fb 100644
+--- a/drivers/media/platform/msm/camera_v2/msm.c
++++ b/drivers/media/platform/msm/camera_v2/msm.c
+@@ -1339,8 +1339,8 @@ static int msm_probe(struct platform_device *pdev)
+ 	if (WARN_ON(rc < 0))
+ 		goto media_fail;
+ 
+-	if (WARN_ON((rc == media_entity_pads_init(&pvdev->vdev->entity,
+-			0, NULL)) < 0))
++	rc = media_entity_pads_init(&pvdev->vdev->entity, 0, NULL);
++	if (WARN_ON(rc < 0))
+ 		goto entity_fail;
+ 
+ 	pvdev->vdev->entity.function = QCAMERA_VNODE_GROUP_ID;
+diff --git a/drivers/platform/msm/ipa/ipa_v2/ipa_rt.c b/drivers/platform/msm/ipa/ipa_v2/ipa_rt.c
+index 830a09748..1741c843d 100644
+--- a/drivers/platform/msm/ipa/ipa_v2/ipa_rt.c
++++ b/drivers/platform/msm/ipa/ipa_v2/ipa_rt.c
+@@ -54,7 +54,7 @@ int __ipa_generate_rt_hw_rule_v2(enum ipa_ip_type ip,
+ 	struct ipa_hdr_entry *hdr_entry;
+ 
+ 	if (buf == NULL) {
+-		memset(tmp, 0, (IPA_RT_FLT_HW_RULE_BUF_SIZE/4));
++		memset(tmp, 0, sizeof(tmp));
+ 		buf = (u8 *)tmp;
+ 	}
+ 
+-- 
+2.53.0
+
