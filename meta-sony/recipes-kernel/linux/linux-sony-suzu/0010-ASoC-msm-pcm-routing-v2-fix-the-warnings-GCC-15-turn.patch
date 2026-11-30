@@ -1,0 +1,93 @@
+From d6bd368dbd721545fd957616cf3d5b9c93fcc337 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Mon, 30 Nov 2026 10:49:27 +0100
+Subject: [PATCH] ASoC: msm-pcm-routing-v2: fix the warnings GCC 15 turns into
+ errors
+
+techpack/audio builds with -Werror, and GCC 15 stops on three things here:
+
+- msm_routing_get_adm_topology() tests "cal_data == NULL", but cal_data is a
+  static array, whose address is never NULL (-Waddress). The test never
+  fired; drop it together with the label only it jumped to. Behaviour is
+  unchanged.
+- In msm_routing_put_sony_stereo_to_custom_stereo_control()
+the second pr_debug() is indented as if
+  the "topo_id < 0" test guarded it, but it ran unconditionally
+  (-Wmisleading-indentation). Both lines report the same failure, so brace
+  them. Only the debug output changes.
+- Five lookup tables are declared "static const int const"
+  (-Wduplicate-decl-specifier). Drop the second const.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ techpack/audio/asoc/msm-pcm-routing-v2.c | 17 +++++++----------
+ 1 file changed, 7 insertions(+), 10 deletions(-)
+
+diff --git a/techpack/audio/asoc/msm-pcm-routing-v2.c b/techpack/audio/asoc/msm-pcm-routing-v2.c
+index 43217e96b..1f62a88bf 100644
+--- a/techpack/audio/asoc/msm-pcm-routing-v2.c
++++ b/techpack/audio/asoc/msm-pcm-routing-v2.c
+@@ -1125,9 +1125,6 @@ static int msm_routing_get_adm_topology(int fedai_id, int session_type,
+ 	pr_debug("%s: fedai_id %d, session_type %d, be_id %d\n",
+ 	       __func__, fedai_id, session_type, be_id);
+ 
+-	if (cal_data == NULL)
+-		goto done;
+-
+ 	app_type = fe_dai_app_type_cfg[fedai_id][session_type][be_id].app_type;
+ 	acdb_dev_id =
+ 		fe_dai_app_type_cfg[fedai_id][session_type][be_id].acdb_dev_id;
+@@ -1147,7 +1144,6 @@ static int msm_routing_get_adm_topology(int fedai_id, int session_type,
+ 		if (topology < 0)
+ 			topology = NULL_COPP_TOPOLOGY;
+ 	}
+-done:
+ 	pr_debug("%s: Using topology %d\n", __func__, topology);
+ 	return topology;
+ }
+@@ -15372,10 +15368,11 @@ static int msm_routing_put_sony_stereo_to_custom_stereo_control(
+ 					continue;
+ 				topo_id = adm_get_topology_for_port_copp_idx(
+ 					msm_bedais[be_index].port_id, idx);
+-				if (topo_id < 0)
++				if (topo_id < 0) {
+ 					pr_debug("%s:Err:custom stereo topo %d",
+ 						 __func__, topo_id);
+ 					pr_debug("idx %d\n", idx);
++				}
+ 				if (topo_id == DS2_ADM_COPP_TOPOLOGY_ID)
+ 					rc = msm_ds2_dap_set_custom_stereo_onoff
+ 						(msm_bedais[be_index].port_id,
+@@ -16236,23 +16233,23 @@ static const char * const int4_mi2s_rx_vi_fb_tx_stereo_mux_text[] = {
+ 	"ZERO", "INT5_MI2S_TX"
+ };
+ 
+-static const int const slim0_rx_vi_fb_tx_lch_value[] = {
++static const int slim0_rx_vi_fb_tx_lch_value[] = {
+ 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_SLIMBUS_4_TX
+ };
+ 
+-static const int const slim0_rx_vi_fb_tx_rch_value[] = {
++static const int slim0_rx_vi_fb_tx_rch_value[] = {
+ 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_SLIMBUS_4_TX
+ };
+ 
+-static const int const mi2s_rx_vi_fb_tx_value[] = {
++static const int mi2s_rx_vi_fb_tx_value[] = {
+ 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_SENARY_MI2S_TX
+ };
+ 
+-static const int const int4_mi2s_rx_vi_fb_tx_mono_ch_value[] = {
++static const int int4_mi2s_rx_vi_fb_tx_mono_ch_value[] = {
+ 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_INT5_MI2S_TX
+ };
+ 
+-static const int const int4_mi2s_rx_vi_fb_tx_stereo_ch_value[] = {
++static const int int4_mi2s_rx_vi_fb_tx_stereo_ch_value[] = {
+ 	MSM_BACKEND_DAI_MAX, MSM_BACKEND_DAI_INT5_MI2S_TX
+ };
+ 
+-- 
+2.53.0
+

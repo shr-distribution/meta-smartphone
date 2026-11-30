@@ -1,0 +1,48 @@
+From 31ce313ac7a103f1647803dd766066800da9810a Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Mon, 30 Nov 2026 10:34:03 +0100
+Subject: [PATCH 7/9] ASoC: msm: audio effects: clear the whole enable-command
+ buffer
+
+msm_audio_effects_enable_extn() reuses updt_params, an array of
+MAX_ENABLE_CMD_SIZE uint32_t, for each effect's enable command and clears
+it in between with memset(updt_params, 0, MAX_ENABLE_CMD_SIZE): a byte
+count equal to the number of elements, so only the first quarter of the
+array was cleared. GCC 15 flags it (-Werror=memset-elt-size), which
+techpack/audio/asoc/Kbuild turns into an error.
+
+The four words each command uses are written again after every memset, so
+no stale parameter was sent; the bug only left the tail uncleared. Clear
+sizeof(updt_params) bytes, which is what the code means.
+
+Upstream-Status: Pending
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ techpack/audio/asoc/msm-audio-effects-q6-v2.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/techpack/audio/asoc/msm-audio-effects-q6-v2.c b/techpack/audio/asoc/msm-audio-effects-q6-v2.c
+index c8532df27..f6d77f984 100644
+--- a/techpack/audio/asoc/msm-audio-effects-q6-v2.c
++++ b/techpack/audio/asoc/msm-audio-effects-q6-v2.c
+@@ -88,7 +88,7 @@ int msm_audio_effects_enable_extn(struct audio_client *ac,
+ 	if (effects->virtualizer.enable_flag)
+ 		q6asm_send_audio_effects_params(ac, (char *)&updt_params[0],
+ 					params_length);
+-	memset(updt_params, 0, MAX_ENABLE_CMD_SIZE);
++	memset(updt_params, 0, sizeof(updt_params));
+ 	params_length = 0;
+ 	updt_params[0] = AUDPROC_MODULE_ID_BASS_BOOST;
+ 	updt_params[1] = AUDPROC_PARAM_ID_ENABLE;
+@@ -98,7 +98,7 @@ int msm_audio_effects_enable_extn(struct audio_client *ac,
+ 	if (effects->bass_boost.enable_flag)
+ 		q6asm_send_audio_effects_params(ac, (char *)&updt_params[0],
+ 					params_length);
+-	memset(updt_params, 0, MAX_ENABLE_CMD_SIZE);
++	memset(updt_params, 0, sizeof(updt_params));
+ 	params_length = 0;
+ 	updt_params[0] = AUDPROC_MODULE_ID_POPLESS_EQUALIZER;
+ 	updt_params[1] = AUDPROC_PARAM_ID_ENABLE;
+-- 
+2.53.0
+
