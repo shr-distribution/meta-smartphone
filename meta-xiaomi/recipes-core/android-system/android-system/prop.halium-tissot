@@ -20,3 +20,19 @@ persist.vendor.cne.feature=1
 
 # qti (vendor/bin/qti)
 persist.vendor.data.mode=concurrent
+
+# Audio HAL (audio.primary.msm8953.so): fluence, i.e. the dual-mic voice devices.
+# The phone's calibration (vendor/etc/acdbdata/QRD) only has voice tables for
+# the dual-mic tx devices - SND_DEVICE_IN_VOICE_DMIC (acdb 277) on the handset,
+# SND_DEVICE_IN_VOICE_SPEAKER_DMIC (293) on the loudspeaker. Without these the
+# HAL picks the single-mic handset-mic (19) / voice-speaker-mic (291), which have
+# no device-pair entry: send_voice_cal fails with "invalid device pair", no
+# voice cal reaches the ADSP, and every call is silent both ways with
+# "voice_setup_vocproc: Set topology commit failed" / "setup voice failed".
+# Values from LineageOS 16 device/xiaomi/tissot prop.mk. Tested on the phone
+# 1 Dec 2026 (runtime setprop): voice-dmic-ef selected, send_voice_cal 18/277
+# accepted, no "setup voice failed".
+persist.vendor.audio.fluence.speaker=true
+persist.vendor.audio.fluence.voicecall=true
+persist.vendor.audio.fluence.voicerec=false
+ro.vendor.audio.sdk.fluencetype=fluence
