@@ -29,7 +29,7 @@ on Halium, built from vlw's LineageOS 18.1 branch"
 # Built from a3-2015/3.10/lineage-18.1 in shr-distribution/linux: vlw's lineage-18.1 head of
 # 22 Nov 2025 (64f7a77a0f7c4c73b1c8b97df96fabccb552279b) with LuneOS' patches committed on top, as
 # for sm-t520/3.4/lineage-18.1. The patches live there as commits, not as .patch files here.
-SRCREV = "7a262a49ca4d918b906d287cee2583d4d4ae66cf"
+SRCREV = "33aaaf95663d65c6ffc194f16a94b0b108003340"
 
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=a3-2015/3.10/lineage-18.1;protocol=https \
            file://luneos.cfg \
