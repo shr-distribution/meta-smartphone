@@ -49,6 +49,7 @@ SRC_URI = "git://github.com/xiaomi-msm8953-devs/temp_android_kernel_xiaomi_vince
            file://0008-lib-build-OID-registry-don-t-embed-the-build-path-in.patch \
            file://0009-scripts-conmakehash-don-t-embed-the-build-path-in-ou.patch \
            file://0010-arm64-don-t-hook-vdso-prepare-into-external-module-b.patch \
+           file://0011-prima-reopen-the-SME-session-when-the-station-s-MAC-.patch \
            file://luneos.cfg \
 "
 

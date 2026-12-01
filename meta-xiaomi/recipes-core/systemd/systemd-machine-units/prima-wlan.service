@@ -1,0 +1,20 @@
+[Unit]
+Description=Start the built-in prima WLAN driver
+After=android-system.service
+Before=network.target connman.service
+Conflicts=shutdown.target actdead.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=150
+# The WLAN host driver is built in (CONFIG_PRONTO_WLAN=y) and starts when "sta" is written to its
+# fwpath parameter, which on Android the Wi-Fi HAL does. It can only attach once the vendor's
+# wcnss_service has brought up the WCNSS control channel; wcnss_version reads INVALID until then.
+# The write returns only after the driver has finished loading, so connman, ordered after this unit,
+# never sees wlan0 while the driver still answers EAGAIN (it would then keep the hardware address).
+ExecStart=/bin/sh -c 'n=0; v=; while [ $n -lt 90 ]; do v=$(ls /sys/devices/platform/soc/*.qcom,wcnss-wlan/wcnss_version 2>/dev/null | head -n 1); [ -n "$v" ] && [ "$(cat $v)" != INVALID ] && break; sleep 1; n=$((n+1)); done; [ -n "$v" ] && [ "$(cat $v)" != INVALID ] || { echo "WCNSS control channel never came up"; exit 1; }; echo sta > /sys/module/wlan/parameters/fwpath; n=0; while [ ! -e /sys/class/net/wlan0 ] && [ $n -lt 20 ]; do sleep 1; n=$((n+1)); done; [ -e /sys/class/net/wlan0 ]'
+ExecStartPost=/usr/sbin/rfkill unblock wifi
+
+[Install]
+WantedBy=basic.target
