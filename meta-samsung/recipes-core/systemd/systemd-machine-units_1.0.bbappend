@@ -107,3 +107,24 @@ do_install:append:a3-2015-halium() {
 
 FILES:${PN}:append:a3-2015-halium = " ${systemd_unitdir}/system/a3-prima-wlan.service"
 SYSTEMD_SERVICE:${PN}:append:a3-2015-halium = " a3-prima-wlan.service"
+
+# SM-T113 (goyavewifi): the round-45 runtime workarounds that belong in the image (report of 29 Nov 2026).
+# 70-goyavewifi.rules gives WAM write access to /dev/ion; goyavewifi-bt-unblock.service unblocks the
+# Bluetooth power switch before bluebinder starts. See the two files.
+S:goyavewifi = "${UNPACKDIR}"
+
+SRC_URI:append:goyavewifi = " \
+    file://70-goyavewifi.rules \
+    file://goyavewifi-bt-unblock.service \
+"
+
+do_install:append:goyavewifi() {
+    install -d ${D}${systemd_unitdir}/system
+    install -m 0644 ${UNPACKDIR}/goyavewifi-bt-unblock.service ${D}${systemd_unitdir}/system
+
+    install -d ${D}${nonarch_base_libdir}/udev/rules.d
+    install -m 0644 ${UNPACKDIR}/70-goyavewifi.rules ${D}${nonarch_base_libdir}/udev/rules.d/
+}
+
+FILES:${PN}:append:goyavewifi = " ${nonarch_base_libdir}/udev/rules.d/70-goyavewifi.rules"
+SYSTEMD_SERVICE:${PN}:append:goyavewifi = " goyavewifi-bt-unblock.service"
