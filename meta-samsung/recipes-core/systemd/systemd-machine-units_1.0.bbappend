@@ -98,12 +98,16 @@ SYSTEMD_SERVICE:${PN}:append:sm-t520 = " wlan0-mac-settle.service"
 # WCNSS firmware is up but there is no wlan0 (8 Oct 2026). mako-halium does the same with modprobe wlan.
 S:a3-2015-halium = "${UNPACKDIR}"
 
-SRC_URI:append:a3-2015-halium = " file://a3-prima-wlan.service"
+SRC_URI:append:a3-2015-halium = " file://a3-prima-wlan.service file://a3-coredump-pattern.conf"
 
 do_install:append:a3-2015-halium() {
     install -d ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/a3-prima-wlan.service ${D}${systemd_unitdir}/system
+
+    # A core_pattern this 3.10 kernel can expand; see the file. Sorts after 50-coredump.conf, so it wins.
+    install -D -m 0644 ${UNPACKDIR}/a3-coredump-pattern.conf \
+        ${D}${nonarch_libdir}/sysctl.d/60-a3-coredump-pattern.conf
 }
 
-FILES:${PN}:append:a3-2015-halium = " ${systemd_unitdir}/system/a3-prima-wlan.service"
+FILES:${PN}:append:a3-2015-halium = " ${systemd_unitdir}/system/a3-prima-wlan.service ${nonarch_libdir}/sysctl.d/60-a3-coredump-pattern.conf"
 SYSTEMD_SERVICE:${PN}:append:a3-2015-halium = " a3-prima-wlan.service"
