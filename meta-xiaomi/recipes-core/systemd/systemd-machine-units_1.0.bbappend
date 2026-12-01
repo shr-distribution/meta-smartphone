@@ -1,5 +1,10 @@
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
+# prima-wlan.service replaced wifi-module-load.service on these three, with the WLAN driver built in.
+PR:append:mido-halium = ".1"
+PR:append:tissot-halium = ".1"
+PR:append:vince-halium = ".1"
+
 # The machine appends below add nothing but local files, so nothing lands in
 # the default S = "${UNPACKDIR}/${BP}" and do_qa_unpack warns about it.
 # Scoped per machine rather than set outright: this bbappend is parsed for
@@ -14,7 +19,7 @@ S:vince-halium = "${UNPACKDIR}"
 SRC_URI:append:mido-halium = " \
     file://droid-get-bt-address.sh \
     file://wifi-macaddr-persister.service \
-    file://wifi-module-load.service \
+    file://prima-wlan.service \
     file://persist-wifi-mac-addr.sh \
     file://hciattach.service \
     file://hciattach.sh \
@@ -42,7 +47,7 @@ SRC_URI:append:sagit = " \
 SRC_URI:append:tissot-halium = " \
     file://droid-get-bt-address.sh \
     file://wifi-macaddr-persister.service \
-    file://wifi-module-load.service \
+    file://prima-wlan.service \
     file://persist-wifi-mac-addr.sh \
     file://50-hybris-prefer-vndk.conf \
     file://fingerprint-hal-fixup.service \
@@ -52,7 +57,7 @@ SRC_URI:append:tissot-halium = " \
 SRC_URI:append:vince-halium = " \
     file://droid-get-bt-address.sh \
     file://wifi-macaddr-persister.service \
-    file://wifi-module-load.service \
+    file://prima-wlan.service \
     file://persist-wifi-mac-addr.sh \
     file://fingerprint-hal-fixup.service \
     file://fingerprint-hal-fixup.sh \
@@ -62,7 +67,7 @@ do_install:append:mido-halium() {
     install -d ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/wifi-macaddr-persister.service ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/hciattach.service ${D}${systemd_unitdir}/system
-    install -m 0644 ${UNPACKDIR}/wifi-module-load.service ${D}${systemd_unitdir}/system
+    install -m 0644 ${UNPACKDIR}/prima-wlan.service ${D}${systemd_unitdir}/system
 
     install -m 0644 ${UNPACKDIR}/fingerprint-hal-fixup.service ${D}${systemd_unitdir}/system
 
@@ -105,7 +110,7 @@ do_install:append:sagit() {
 do_install:append:tissot-halium() {
     install -d ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/wifi-macaddr-persister.service ${D}${systemd_unitdir}/system
-    install -m 0644 ${UNPACKDIR}/wifi-module-load.service ${D}${systemd_unitdir}/system
+    install -m 0644 ${UNPACKDIR}/prima-wlan.service ${D}${systemd_unitdir}/system
 
     install -m 0644 ${UNPACKDIR}/fingerprint-hal-fixup.service ${D}${systemd_unitdir}/system
 
@@ -125,7 +130,7 @@ do_install:append:tissot-halium() {
 do_install:append:vince-halium() {
     install -d ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/wifi-macaddr-persister.service ${D}${systemd_unitdir}/system
-    install -m 0644 ${UNPACKDIR}/wifi-module-load.service ${D}${systemd_unitdir}/system
+    install -m 0644 ${UNPACKDIR}/prima-wlan.service ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/fingerprint-hal-fixup.service ${D}${systemd_unitdir}/system
 
     install -d ${D}${bindir}
@@ -139,7 +144,7 @@ do_install:append:vince-halium() {
 
 SYSTEMD_SERVICE:${PN}:mido-halium = " \
     wifi-macaddr-persister.service \
-    wifi-module-load.service \
+    prima-wlan.service \
     hciattach.service \
     fingerprint-hal-fixup.service \
 "
@@ -158,13 +163,13 @@ SYSTEMD_SERVICE:${PN}:sagit = " \
 
 SYSTEMD_SERVICE:${PN}:tissot-halium = " \
     wifi-macaddr-persister.service \
-    wifi-module-load.service \
+    prima-wlan.service \
     fingerprint-hal-fixup.service \
 "
 
 SYSTEMD_SERVICE:${PN}:vince-halium = " \
     wifi-macaddr-persister.service \
-    wifi-module-load.service \
+    prima-wlan.service \
     fingerprint-hal-fixup.service \
 "
 

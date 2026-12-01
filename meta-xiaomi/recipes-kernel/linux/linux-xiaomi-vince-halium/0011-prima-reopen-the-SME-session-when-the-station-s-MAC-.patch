@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Tue, 1 Dec 2026 10:54:02 +0100
+Subject: [PATCH] prima: reopen the SME session when the station's MAC address
+ changes
+
+hdd_set_mac_address() only copied the new address into dev->dev_addr
+and macAddressCurrent. The firmware knows the station by the address
+its SME session was opened with (sme_OpenSession() adds the self STA
+with it), so after "ip link set wlan0 address ..." the kernel reported
+the new address while the firmware kept the factory one.
+
+wpa_supplicant's per-network MAC (mac_addr, used by connman's
+WiFiMACRandomization) does exactly that, and every WPA 4-way handshake
+then fails.
+
+For the station interface, close the SME session and open it again
+with the new address, as the deep-sleep resume path in
+wlan_hdd_early_suspend.c already does from macAddressCurrent. Refuse
+with -EBUSY while the interface is up or associated (wpa_supplicant
+and connmand take wlan0 down before changing it), reject addresses
+that are not valid unicast ones, and go back to the old address and
+session if the new session does not open.
+
+Ported from shr-distribution/linux mako/3.4/halium-9.0 commit d7920ee3a2fd
+("prima: reopen the SME session when the station's MAC address
+changes"), as on tissot/4.9/halium-9.0. Here the change goes into
+__hdd_set_mac_address(), which runs under vos_ssr_protect(), and
+sme_CloseSession() takes fSync and bPurgeSmeCmdList, passed as FALSE
+and VOS_TRUE as in hdd_init_station_mode()'s error path.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ .../prima/CORE/HDD/src/wlan_hdd_main.c        | 90 ++++++++++++++++++-
+ 1 file changed, 89 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/staging/prima/CORE/HDD/src/wlan_hdd_main.c b/drivers/staging/prima/CORE/HDD/src/wlan_hdd_main.c
+index b799ae3..e7b7d3a 100644
+--- a/drivers/staging/prima/CORE/HDD/src/wlan_hdd_main.c
++++ b/drivers/staging/prima/CORE/HDD/src/wlan_hdd_main.c
+@@ -8886,6 +8886,71 @@ VOS_STATUS hdd_read_cfg_file(v_VOID_t *pCtx, char *pFileName,
+ 
+   --------------------------------------------------------------------------*/
+ 
++static eHalStatus hdd_smeCloseSessionCallback(void *pContext);
++
++/*
++ * The firmware addresses a station by the MAC address its SME session was
++ * opened with (sme_OpenSession() adds the self STA with it). Changing only
++ * dev_addr left the firmware on the old address while user space, and the
++ * EAPOL keys wpa_supplicant derives, used the new one, so every WPA
++ * handshake failed. Reopen the session with the new address, as the
++ * deep-sleep resume path does.
++ */
++static int hdd_reopen_sta_session(hdd_adapter_t *pAdapter,
++                                  const v_U8_t *new_mac)
++{
++   hdd_context_t *pHddCtx = WLAN_HDD_GET_CTX(pAdapter);
++   v_MACADDR_t old_mac = pAdapter->macAddressCurrent;
++   eHalStatus halStatus;
++   long rc;
++
++   INIT_COMPLETION(pAdapter->session_close_comp_var);
++   halStatus = sme_CloseSession(pHddCtx->hHal, pAdapter->sessionId, FALSE, VOS_TRUE,
++                                hdd_smeCloseSessionCallback, pAdapter);
++   if (!HAL_STATUS_SUCCESS(halStatus))
++   {
++      hddLog(VOS_TRACE_LEVEL_ERROR, "%s: sme_CloseSession failed: %d",
++             __func__, halStatus);
++      return -EIO;
++   }
++   rc = wait_for_completion_timeout(&pAdapter->session_close_comp_var,
++                     msecs_to_jiffies(WLAN_WAIT_TIME_SESSIONOPENCLOSE));
++   if (!rc || test_bit(SME_SESSION_OPENED, &pAdapter->event_flags))
++   {
++      hddLog(VOS_TRACE_LEVEL_ERROR, "%s: session did not close", __func__);
++      return -EIO;
++   }
++
++   memcpy(&pAdapter->macAddressCurrent, new_mac, ETH_ALEN);
++
++   INIT_COMPLETION(pAdapter->session_open_comp_var);
++   sme_SetCurrDeviceMode(pHddCtx->hHal, pAdapter->device_mode);
++   halStatus = sme_OpenSession(pHddCtx->hHal, hdd_smeRoamCallback, pAdapter,
++                               (tANI_U8 *)&pAdapter->macAddressCurrent,
++                               &pAdapter->sessionId);
++   if (HAL_STATUS_SUCCESS(halStatus))
++   {
++      rc = wait_for_completion_timeout(&pAdapter->session_open_comp_var,
++                     msecs_to_jiffies(WLAN_WAIT_TIME_SESSIONOPENCLOSE));
++      if (rc && test_bit(SME_SESSION_OPENED, &pAdapter->event_flags))
++         return 0;
++   }
++
++   /* Bring the station back on the address it had. */
++   hddLog(VOS_TRACE_LEVEL_ERROR,
++          "%s: no session with the new address, restoring the old one",
++          __func__);
++   pAdapter->macAddressCurrent = old_mac;
++   INIT_COMPLETION(pAdapter->session_open_comp_var);
++   halStatus = sme_OpenSession(pHddCtx->hHal, hdd_smeRoamCallback, pAdapter,
++                               (tANI_U8 *)&pAdapter->macAddressCurrent,
++                               &pAdapter->sessionId);
++   if (HAL_STATUS_SUCCESS(halStatus))
++      wait_for_completion_timeout(&pAdapter->session_open_comp_var,
++                     msecs_to_jiffies(WLAN_WAIT_TIME_SESSIONOPENCLOSE));
++   return -EIO;
++}
++
+ static int __hdd_set_mac_address(struct net_device *dev, void *addr)
+ {
+    hdd_adapter_t *pAdapter;
+@@ -8909,7 +8974,30 @@ static int __hdd_set_mac_address(struct net_device *dev, void *addr)
+        return ret;
+    }
+ 
+-   memcpy(&pAdapter->macAddressCurrent, psta_mac_addr->sa_data, ETH_ALEN);
++   if (!is_valid_ether_addr((const u8 *)psta_mac_addr->sa_data))
++      return -EADDRNOTAVAIL;
++
++   if (WLAN_HDD_INFRA_STATION == pAdapter->device_mode &&
++       memcmp(&pAdapter->macAddressCurrent, psta_mac_addr->sa_data, ETH_ALEN) &&
++       test_bit(SME_SESSION_OPENED, &pAdapter->event_flags))
++   {
++      hdd_station_ctx_t *pHddStaCtx = WLAN_HDD_GET_STATION_CTX_PTR(pAdapter);
++
++      /* The session cannot be reopened under a running or associated
++       * interface; wpa_supplicant and connmand take wlan0 down first. */
++      if (netif_running(dev) ||
++          eConnectionState_NotConnected != pHddStaCtx->conn_info.connState)
++         return -EBUSY;
++
++      ret = hdd_reopen_sta_session(pAdapter,
++                                   (const v_U8_t *)psta_mac_addr->sa_data);
++      if (ret)
++         return ret;
++   }
++   else
++   {
++      memcpy(&pAdapter->macAddressCurrent, psta_mac_addr->sa_data, ETH_ALEN);
++   }
+    memcpy(dev->dev_addr, psta_mac_addr->sa_data, ETH_ALEN);
+ 
+    EXIT();

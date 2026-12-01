@@ -29,7 +29,7 @@ do_configure:prepend() {
     cp -v -f ${S}/arch/arm64/configs/mido_defconfig ${WORKDIR}/defconfig
 }
 
-SRCREV = "b3da78b35b2692a2c60515eaa1a7fe53c83abd31"
+SRCREV = "16a04188afdd26bc32ff3bbe1c7a171f8e1b4f14"
 
 LINUX_VERSION = "4.9.188"
 PV = "${LINUX_VERSION}+git"
