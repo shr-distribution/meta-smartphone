@@ -1,0 +1,17 @@
+# Redmi Note 4X (mido) Android property overrides, bind-mounted over /system/etc/prop.halium (see the
+# prop.halium entry in the android-system lxc-config), so init has them before any vendor service
+# starts. Same mechanism as prop.halium-tissot.
+#
+# The phone's own LineageOS 16 build set these in device/xiaomi/mido prop.mk; the Halium 16 GSI
+# that replaces its system does not.
+
+# Audio HAL (audio.primary.msm8953.so): fluence, i.e. the dual-mic voice devices.
+# Values exactly as LineageOS 16 device/xiaomi/mido prop.mk. On the Mi A1 (tissot), the same
+# msm8953 HAL without them picks the single-mic handset-mic (acdb 19), which has no voice
+# device-pair entry, so no voice cal reaches the ADSP and calls are silent both ways; with them it
+# picks voice-dmic (277) and calls have audio (tested on the tissot 1 Dec 2026).
+# Not tested on mido: no phone available.
+persist.vendor.audio.fluence.speaker=true
+persist.vendor.audio.fluence.voicecall=true
+persist.vendor.audio.fluence.voicerec=false
+ro.vendor.audio.sdk.fluencetype=fluence
