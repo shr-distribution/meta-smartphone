@@ -7,14 +7,14 @@ require recipes-core/android-system-image/android-system-image-legacy-gsi.inc
 # inodes instead of 64. The vendor image below, made against 20261008-3, stays: a vendor image derived against
 # either GSI has the same contents (checked on the TouchPad).
 
-# The vendor image published with the GSI: goyavewifi-vendor-20261017.img in the halium-luneos-20261005
-# release, the UNPACKDIR/vendor.img of a build of this recipe from the 20261017-1 device tarball below against
-# GSI 20261008-3. Over the tester kit v15 it has the sensors HAL and /vendor/etc/audio_policy.conf. Dated, so it
-# does not replace the release's older goyavewifi-vendor.img (20261008-2 tarball, without the fstab and
-# init.sc8830.rc fixes). The settings below stay as the record of how it was made; see
-# android-system-image-legacy-gsi.inc for how to make a new one.
-HALIUM_LEGACY_VENDOR_URL = "https://github.com/webOS-ports/halium-images/releases/download/halium-luneos-20261005/goyavewifi-vendor-20261017.img"
-HALIUM_LEGACY_VENDOR_SHA256 = "7ded73a56adda77eca4f0bf67158ba2c2f0c7c4910ddd27b407d257fc204aa36"
+# The vendor image published with the GSI: goyavewifi-vendor-20261201.img in the halium-luneos-20261005 release,
+# the UNPACKDIR/vendor.img of a build of this recipe from the 20261201-1 device tarball below against GSI
+# 20261116-1. Against the previous goyavewifi-vendor-20261017.img (20261017-1 tarball) it differs only by the
+# 20261201-1 changes listed below (rebuilt binaries aside). Dated, so the older images in the release stay. The
+# settings below stay as the record of how it was made; see android-system-image-legacy-gsi.inc for how to make a
+# new one.
+HALIUM_LEGACY_VENDOR_URL = "https://github.com/webOS-ports/halium-images/releases/download/halium-luneos-20261005/goyavewifi-vendor-20261201.img"
+HALIUM_LEGACY_VENDOR_SHA256 = "c0953f68d6de991c4919dbd5a5b80b06a903f251139f540456bc27d316f54055"
 
 COMPATIBLE_MACHINE = "^goyavewifi$"
 
@@ -36,11 +36,19 @@ HALIUM_LEGACY_VNDK = "28"
 # build's root/. The Halium 9.0 tree builds it as lunch lineage_goyavewifi-userdebug, "m -k systemimage" and
 # then "m snod" (the one failing target, libsuspend, is a system library the vendor does not use); see
 # goyavewifi-STATUS.md. tools/assemble-device.py of the port's working directory lays it out, with the build's
-# own ownership and modes. Not published anywhere yet, so it is a local file.
+# own ownership and modes.
+#
+# 20261201-1 (round-45 report of 29 Nov 2026), device tree edits in scx35-common: no "write
+# /proc/sys/kernel/core_pattern /dev/null" in init.sc8830.rc (the container shares the host's /proc/sys/kernel, and
+# with core_uses_pid=1 every crash wrote a /dev/null.<pid> core into devtmpfs until it was full); the camera provider
+# service (android.hardware.camera.provider@2.4-service, hwbinder ICameraProvider legacy/0 in the manifest), which
+# no part of the image had, so media.camera found 0 cameras; an empty libskia.so, which camera.sc8830.so names in
+# DT_NEEDED without importing anything from it; and zz-luneos-sensors.rc, which redefines the sensors HAL service
+# ("override") with group input so it can open the accelerometer. Not published anywhere yet, so it is a local file.
 # TODO: publish to webOS-ports/halium-images and use an https URL.
-GOYAVEWIFI_DEVICE_TARBALL ?= "file:///home/herrie/webos/LuneOS/samsung/sm-t113/out-device-16/halium-luneos-9.0-20261017-1-goyavewifi.tar.bz2"
+GOYAVEWIFI_DEVICE_TARBALL ?= "file:///home/herrie/webos/LuneOS/samsung/sm-t113/out-device-16/halium-luneos-9.0-20261201-1-goyavewifi.tar.bz2"
 HALIUM_LEGACY_DEVICE_URL = "${GOYAVEWIFI_DEVICE_TARBALL}"
-HALIUM_LEGACY_DEVICE_SHA256 = "2fe3eeb0b28d33affba7f4ff352c527f6c9d484fa9c79be50910576fbd7e1066"
+HALIUM_LEGACY_DEVICE_SHA256 = "473a49cc26290f4b600c3fe02d653e81e9feea788c5d0e98d62ffbca411601f3"
 
 # The board scripts of the boot ramdisk, which move to /vendor/etc/init/hw. init.sc8830.usb.rc is left out on
 # purpose: the container's init must not write the USB gadget the host's adbd owns. The ueventd rules become

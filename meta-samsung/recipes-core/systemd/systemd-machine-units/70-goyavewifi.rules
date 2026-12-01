@@ -1,0 +1,6 @@
+# SM-T113 (goyavewifi).
+#
+# WAM runs as wam, not in group system, so the generic 65-android.rules mode of 0664 for /dev/ion leaves it
+# without write access and Chromium's GPU process cannot allocate from it (round-45 report, 29 Nov 2026; the
+# tester's workaround was chmod 666). The Mindphone grants 0666 for the same reason.
+ACTION=="add", KERNEL=="ion", OWNER="system", GROUP="system", MODE="0666"
