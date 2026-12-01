@@ -44,9 +44,9 @@ HALIUM_LEGACY_VNDK = "28"
 # service (android.hardware.camera.provider@2.4-service, hwbinder ICameraProvider legacy/0 in the manifest), which
 # no part of the image had, so media.camera found 0 cameras; an empty libskia.so, which camera.sc8830.so names in
 # DT_NEEDED without importing anything from it; and zz-luneos-sensors.rc, which redefines the sensors HAL service
-# ("override") with group input so it can open the accelerometer. Not published anywhere yet, so it is a local file.
-# TODO: publish to webOS-ports/halium-images and use an https URL.
-GOYAVEWIFI_DEVICE_TARBALL ?= "file:///home/herrie/webos/LuneOS/samsung/sm-t113/out-device-16/halium-luneos-9.0-20261201-1-goyavewifi.tar.bz2"
+# ("override") with group input so it can open the accelerometer. Published in the halium-luneos-20261116 release
+# of webOS-ports/halium-images.
+GOYAVEWIFI_DEVICE_TARBALL ?= "https://github.com/webOS-ports/halium-images/releases/download/halium-luneos-20261116/halium-luneos-9.0-20261201-1-goyavewifi.tar.bz2"
 HALIUM_LEGACY_DEVICE_URL = "${GOYAVEWIFI_DEVICE_TARBALL}"
 HALIUM_LEGACY_DEVICE_SHA256 = "473a49cc26290f4b600c3fe02d653e81e9feea788c5d0e98d62ffbca411601f3"
 
