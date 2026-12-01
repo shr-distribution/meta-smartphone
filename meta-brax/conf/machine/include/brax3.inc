@@ -76,6 +76,9 @@ IMAGE_ROOTFS_EXTRA_SPACE = "200000"
 # when meta-android-halium.inc names an init_boot image).
 FASTBOOT_BOOT_PARTITIONS = "boot"
 
+# The Brax3 recovery has its shell in /bin/sh
+RECOVERY_UPDATE_BINARY_SHELL = "/bin/sh"
+
 # The Mali driver patched to create GPU contexts inside a pid namespace, for
 # Waydroid; see the kernel recipe. This reaches the device through
 # MACHINE=brax3(-iode) bitbake luneos-dev-fastboot-package, whose rootfs is
