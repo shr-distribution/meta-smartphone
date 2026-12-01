@@ -36,8 +36,10 @@ Spreadtrum SC7730S) on Halium, built from the community sc8830 hybris-14.1 tree"
 # multi-device binder of the LineageOS 15.1 tree. Added by the tester rounds (11 Oct 2026): seccomp and getrandom,
 # a selectable 32-bit binder ABI and get_user() of 8 byte types, ambient capabilities, O_TMPFILE with ext3/ext4
 # ->tmpfile(), and memfd_create() with sealing; the Bluetooth L2CAP shutdown fixes come from the l2cap-ports work.
+# Round 45 (1 Dec 2026): proc_fd_permission() for the whole thread group (upstream 96d0df79f264 + 54708d2858e7),
+# which WAM's GPU thread needs once WAM has dropped privileges.
 # goyavewifi-STATUS.md says what each one fixes.
-SRCREV = "1a7fe7c4f8127198200a5ef188f1da45746616eb"
+SRCREV = "29da37ed1e063ad4e72c3d54cd9d2bc282deb6b8"
 
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=goyavewifi/3.10/hybris-14.1;protocol=https \
            file://lineage_goyavewifi_defconfig \
