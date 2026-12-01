@@ -59,6 +59,12 @@ deviceinfo_binder_allow_data_req="off"
 # on Vodafone NL with inner address and P-CSCFs, and a REGISTER got 200 OK (30 Nov 2026).
 deviceinfo_vowifi_userspace="true"
 
+# luneos-imsd's oFono extension (luneos-imsd-ofono-plugin) shows imsd's registration, calls and SMS
+# to oFono as the modem's IMS. Without "extPlugin = imsd" in binder.conf oFono kept IMS unregistered
+# while imsd was registered over the ePDG (1 Dec 2026). Through it, calls both ways, hold, a waiting
+# call and swap, and SMS both ways over IMS have worked on Vodafone NL.
+deviceinfo_binder_ext_plugin="imsd"
+
 # The rt5033 fuel gauge reports a percentage and a voltage but no capacity (charge_now 1, no
 # charge_full), so batteryd showed 0.001 mAh of -1. The pack's rating, from LineageOS' a3lte
 # power_profile.xml (battery.capacity). nyx takes the design figure only together with a full one,
