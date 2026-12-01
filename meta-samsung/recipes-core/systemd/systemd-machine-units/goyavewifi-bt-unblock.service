@@ -1,0 +1,18 @@
+# SM-T113 (goyavewifi): the BCM4343's power switch (bcm-bt-rfkill) comes up soft-blocked, and with it
+# blocked bluebinder's hci0 could not be powered: Settings failed with errorCode 112 (round-45 report,
+# 29 Nov 2026). The tester's workaround was "rfkill unblock bluetooth" followed by a bluebinder restart;
+# done here before bluebinder starts, so no restart is needed. Settings' Bluetooth switch powers the
+# adapter through BlueZ, not through this switch.
+[Unit]
+Description=Unblock the SM-T113 Bluetooth power switch before bluebinder starts
+DefaultDependencies=no
+After=systemd-rfkill.service
+Before=bluebinder.service bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for r in /sys/class/rfkill/rfkill*; do [ "$(cat $r/type)" = bluetooth ] && echo 0 > $r/soft; done; exit 0'
+
+[Install]
+WantedBy=multi-user.target
