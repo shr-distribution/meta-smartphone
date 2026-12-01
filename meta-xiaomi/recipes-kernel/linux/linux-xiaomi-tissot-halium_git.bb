@@ -38,7 +38,7 @@ do_configure:prepend() {
     cp -v -f ${S}/arch/arm64/configs/tissot_defconfig ${WORKDIR}/defconfig
 }
 
-SRCREV = "b3b9435a43a64fa1c3b0c748fe31e1641e92acea"
+SRCREV = "c9187f96cefd855d8cd5f7408a5385ada8b3e493"
 
 LINUX_VERSION = "4.9.188"
 PV = "${LINUX_VERSION}+git"

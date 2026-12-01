@@ -40,7 +40,7 @@ APQ8064), built from LineageOS' 18.1 kernel for it"
 # time64 commits are that branch's variants. The tree already has binder with hwbinder and
 # vndbinder, ashmem, seccomp, getrandom and memfd_create, which the Android 11 build needs.
 # It is board-file based: no device tree, the bootloader passes ATAGs.
-SRCREV = "da994bce9d283bfac75c0a002eee363f0c42b608"
+SRCREV = "0fbce58b5a588a95e0456f8f60d1d8d80c9d96a0"
 
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=flo/3.4/lineage-18.1;protocol=https \
            file://luneos.cfg \
