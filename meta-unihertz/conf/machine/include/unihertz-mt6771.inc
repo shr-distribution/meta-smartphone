@@ -57,7 +57,7 @@ PREFERRED_VERSION_pulseaudio-modules-droid = "17.0.103%"
 # Deliberately no XSERVER: these machines build no rootfs, and the stack is
 # hwcomposer-based, which xf86-video-fbdev does not serve.
 
-IMAGE_FSTYPES += "tar.gz"
+IMAGE_FSTYPES += "tar.gz ext4"
 IMAGE_ROOTFS_EXTRA_SPACE = "200000"
 
 # The dtb rides in the v2 boot header's own section as a prebuilt AOSP dt_table
