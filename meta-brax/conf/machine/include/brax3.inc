@@ -69,12 +69,15 @@ PREFERRED_VERSION_pulseaudio-modules-droid = "17.0.103%"
 
 VIRTUAL-RUNTIME_android-system-image = ""
 
-IMAGE_FSTYPES += "tar.gz ext4 userdataimg"
+IMAGE_FSTYPES += "tar.gz ext4"
 IMAGE_ROOTFS_EXTRA_SPACE = "200000"
-IMAGE_CLASSES += "userdataimg"
+
 # boot and, beside it, init_boot (the fastboot package writes init_<partition>
 # when meta-android-halium.inc names an init_boot image).
 FASTBOOT_BOOT_PARTITIONS = "boot"
+
+# The Brax3 recovery has its shell in /bin/sh
+RECOVERY_UPDATE_BINARY_SHELL = "/bin/sh"
 
 # The Mali driver patched to create GPU contexts inside a pid namespace, for
 # Waydroid; see the kernel recipe. This reaches the device through
