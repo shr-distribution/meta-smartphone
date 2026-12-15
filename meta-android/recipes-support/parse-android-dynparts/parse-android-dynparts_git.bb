@@ -14,9 +14,15 @@ DEPENDS = "openssl"
 SRC_URI = "git://github.com/droidian/parse-android-dynparts.git;branch=droidian;protocol=https \
            file://0001-Support-metadata-spanning-multiple-block-devices.patch \
            file://0002-Exit-non-zero-on-an-unknown-extent-target-type.patch \
+           file://0003-Read-the-metadata-copy-of-the-slot-that-booted.patch \
 "
 
 PV = "0.1+git${SRCPV}"
+# r1: 0003 (--slot) came in without a bump, so a device kept the build that
+# rejects --slot while android-system's mount-android.sh, which passes it,
+# was upgraded: no dynamic partitions were mapped, no vendor was mounted and
+# the container's init exited (mindphone, 13 Dec 2026).
+PR = "r1"
 SRCREV = "b776ff276f20b91c8df4e2c84cf314ba7b7a3fb5"
 
 S = "${UNPACKDIR}/${BB_GIT_DEFAULT_DESTSUFFIX}"
@@ -28,6 +34,7 @@ inherit cmake
 
 # The patches above are exercised by parse-android-dynparts/tests/make-lp-metadata.py,
 # which synthesises LP metadata for both the single-super and the retrofit
-# multi-block-device layouts. It is a development aid and is not part of SRC_URI
+# multi-block-device layouts, and for A/B slots whose copies disagree after an
+# update (tests/slot-test.sh, which needs no root, checks 0003 against it). It is a development aid and is not part of SRC_URI
 # or the built package - it exists so the patches can be verified, and reviewed
 # upstream, without an AOSP tree or a device.

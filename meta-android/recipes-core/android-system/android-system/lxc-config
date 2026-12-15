@@ -58,7 +58,11 @@ lxc.mount.entry = /apex apex bind rbind,optional 0 0
 # under /android is inside the rootfs LXC re-establishes. optional, since only
 # Android 10/11+ devices have them.
 lxc.mount.entry = /odm odm bind bind,optional 0 0
-lxc.mount.entry = /vendor_dlkm vendor_dlkm bind bind,optional 0 0
+# rbind, not bind: mount-android.sh binds patched copies of some vendor modules
+# over files in /vendor_dlkm (VENDOR_DLKM_PATCHES), and a plain bind does not
+# carry those sub-mounts into the container, which would then load the stock
+# module. Seen on bluejay with mali_kbase (bluejay port, achunt2143).
+lxc.mount.entry = /vendor_dlkm vendor_dlkm bind rbind,optional 0 0
 # Per-device Android property overrides. The GSI ships /system/etc/prop.halium as
 # an empty file meant as a bind-mount target ("to override property values set in
 # any other property files"), and init loads it with the other property files, so
