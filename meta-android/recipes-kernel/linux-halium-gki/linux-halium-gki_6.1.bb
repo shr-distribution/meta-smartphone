@@ -64,7 +64,7 @@ DEPENDS = "elfutils-native openssl-native bc-native bison-native flex-native lz4
 
 inherit deploy gki-clang
 
-COMPATIBLE_MACHINE = "^(bluejay|panther|tangorpro)$"
+COMPATIBLE_MACHINE = "^(bluejay|panther|tangorpro|tokay)$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 # Nothing is packaged: the boot image consumes the deployed Image directly.
 INHIBIT_DEFAULT_DEPS = "1"

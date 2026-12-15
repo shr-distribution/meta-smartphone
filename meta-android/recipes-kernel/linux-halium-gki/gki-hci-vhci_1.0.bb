@@ -1,4 +1,4 @@
-SUMMARY = "The virtual HCI module for bluebinder on the GKI 6.1 Pixels"
+SUMMARY = "The virtual HCI module for bluebinder on the GKI Pixels"
 DESCRIPTION = "Stock system_dlkm has no hci_vhci.ko, so bluebinder could not \
 open /dev/vhci and Bluetooth never came up (Pixel 7, 6 Dec 2026). This ships \
 the module linux-halium-gki builds and loads it once Android's init has \
@@ -6,7 +6,7 @@ loaded the stock bluetooth.ko it depends on, before bluebinder starts."
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-2.0-only;md5=801f80980d171dd6425610833a22dbe6"
 
-COMPATIBLE_MACHINE = "^(bluejay|panther|tangorpro)$"
+COMPATIBLE_MACHINE = "^(bluejay|panther|tangorpro|cubs|tokay)$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
 SRC_URI = " \

@@ -1015,9 +1015,18 @@ stage_our_kernel_modules() {
 # Android 16 port's (achunt2143), at this build's offset. On Android 16 the
 # driver comes from vendor_dlkm, not from here, so this does not apply to it.
 #
+# mali_kbase, Pixel 9 (tokay) Android 16 BP3A.251105.015, from
+# vendor_kernel_boot: the same function in Google's zumapro build, the same
+# unchecked task from get_pid_task() and the same fix, ldr w0,[x9] -> mov w0,#1
+# at gpu_dvfs_kctx_init+0x34 (.text 0x6aed4, file offset 0xa825c). Here the
+# driver is in vendor_kernel_boot only, not in vendor_dlkm, so the initramfs is
+# the one place to patch it. Read from the factory image; not yet seen oopsing
+# on a Pixel 9.
+#
 # Fields: file, sha256 before, file offset, 4 bytes (octal), sha256 after.
 VENDOR_MODULE_PATCHES="
 mali_kbase.ko e7197872d06a1d0ddcf155ecca0704977f1ea6db73f76c76444e865005b338c1 401168 \040\000\200\122 a82e769772fe09a27448677633f490e0264201381bdcc71754d678477859db7e
+mali_kbase.ko 764e5238af0fc61322cf7ee0151c0ffd5ee5c6bbc2bac4bbe0a009ecaf5b6b45 688732 \040\000\200\122 e2f846ecea2ad9dfcc6b49cce49d9f72a02cacf4a11b40d82792f5d37ab252c1
 "
 patch_known_vendor_modules() {
     echo "$VENDOR_MODULE_PATCHES" | while read -r _pf _pbefore _poff _pbytes _pafter; do
