@@ -1,0 +1,13 @@
+# Xperia X (suzu): the Bluetooth address file, added by 65-extra-init.
+#
+# The vendor's android.hardware.bluetooth@1.1-service aborts with
+# "Open: No Bluetooth Address!" unless ro.bt.bdaddr_path, ro.boot.btmacaddr or
+# persist.service.bdroid.bdaddr is set. LineageOS sets ro.bt.bdaddr_path in
+# loire-common's system.prop, which ends up in system/build.prop, and the Halium
+# GSI replaces that image, so in the container nothing set it: the HAL crashed in
+# a loop. Sony's address is written to /data/vendor/etc/bluetooth_bdaddr.
+# With the address set (tested on a booted Xperia X through
+# persist.service.bdroid.bdaddr) the BCM4345C0 firmware loads on /dev/ttyHS0 and
+# bluebinder reports "Bluetooth binder initialized successfully".
+on init
+    setprop ro.bt.bdaddr_path /data/vendor/etc/bluetooth_bdaddr
