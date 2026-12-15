@@ -7,7 +7,11 @@ PACKAGES = "${PN}"
 
 # luneos-charger: init.sh asks it whether this is a charger-mode boot and runs
 # it if so (and boots normally without it).
-RDEPENDS:${PN} = "busybox-mdev e2fsprogs-e2fsck e2fsprogs-resize2fs luneos-charger"
+# dumpe2fs: halium-boot.sh reads the userdata block count and features with it.
+# Without it the resize check sees a size of 0 and runs resize2fs every boot,
+# and 0006 cannot tell whether there is a journal. tune2fs: adds a journal to a
+# userdata flashed without one (0006); busybox's applet cannot.
+RDEPENDS:${PN} = "busybox-mdev e2fsprogs-e2fsck e2fsprogs-resize2fs e2fsprogs-dumpe2fs e2fsprogs-tune2fs luneos-charger"
 
 SRC_URI += " \
   file://init.sh \
@@ -19,6 +23,8 @@ SRC_URI += " \
   file://0003-halium-fail-loudly-when-the-rootfs-mount-fails.patch \
   file://0004-halium-bind-cache-when-the-mountpoint-exists-unmounted.patch \
   file://0005-halium-leave-charger-mode-boots-to-the-distro.patch \
+  file://0006-halium-check-a-journal-less-userdata-in-full-add-the.patch \
+  file://0007-halium-make-a-directory-rootfs-read-only-by-its-own-.patch \
   file://functions \
   file://pkvm-modprobe \
 "

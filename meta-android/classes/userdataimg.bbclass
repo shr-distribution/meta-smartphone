@@ -68,7 +68,16 @@ IMAGE_CMD:userdataimg () {
     size_mb=`expr $content_mb + ${USERDATA_IMAGE_SLACK}`
 
     rm -f $target
-    features="^has_journal"
+    # Keep the journal. The image used to be made with -O ^has_journal, and a
+    # flashed filesystem never gets one afterwards: a Pixel 6a whose kernel
+    # panicked during the Android container's first boot was left with
+    # directories under /data failing their checksums, and every service that
+    # touched them crash-looped.
+    #
+    # With the journal, e2fsprogs 1.47's mke2fs.conf also turns on orphan_file,
+    # which ext4 only knows from Linux 5.15 on; most of our device kernels are
+    # older. The image never had it while it had no journal, so keep it off.
+    features="^orphan_file"
     if [ -n "${USERDATA_IMAGE_FEATURES}" ] ; then
         features="$features,${USERDATA_IMAGE_FEATURES}"
     fi
