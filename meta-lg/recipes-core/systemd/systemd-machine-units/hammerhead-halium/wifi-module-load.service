@@ -1,6 +1,14 @@
 [Unit]
 Description=Load wifi module
-Before=android-system.service
+# bcmdhd reads the WLAN MAC from /persist/wifi/.macaddr when it registers
+# wlan0, and /persist is /android/persist, which mount-android.sh mounts as
+# android-system.service's ExecStartPre. Started before that, the read fails
+# and wlan0 gets a random 00:90:4c placeholder until the firmware is up;
+# connman names the saved networks after the address it first sees, so none
+# matched and Wi-Fi never reconnected after a boot. Before connman and
+# wpa_supplicant, so both see wlan0 with its own address.
+After=android-system.service
+Before=wpa-supplicant.service connman.service
 Conflicts=shutdown.target actdead.target
 
 [Service]

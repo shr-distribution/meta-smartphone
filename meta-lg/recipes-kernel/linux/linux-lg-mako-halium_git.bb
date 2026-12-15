@@ -28,7 +28,7 @@ do_configure:prepend() {
     cp -v -f ${S}/arch/arm/configs/lineageos_mako_defconfig ${WORKDIR}/defconfig
 }
 
-SRCREV = "d7920ee3a2fd3d47e5dfc36756980cf7ed228001"
+SRCREV = "ba2e7ab831026ab602da6db83a54261117f169e5"
 
 # The 64-bit time clock calls (see halium-kernel-3.4.inc).
 KERNEL_ADD_CLOCK_TIME64 = "1"
