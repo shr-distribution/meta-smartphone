@@ -1,0 +1,26 @@
+#!/bin/sh
+# Load the virtual HCI module that bluebinder needs (/dev/vhci).
+#
+# It depends on bluetooth.ko, which is Google's, in the stock system_dlkm, and
+# which Android's init loads in the container - so not before the container
+# runs. Wait for it, then load ours. Nothing to do if /dev/vhci is there.
+MOD=/usr/lib/luneos-gki-modules/hci_vhci.ko
+
+[ -e /dev/vhci ] && exit 0
+grep -q '^hci_vhci ' /proc/modules && exit 0
+
+i=0
+while [ ! -d /sys/module/bluetooth ]; do
+    if [ "$i" -ge 120 ]; then
+        echo "gki-hci-vhci: bluetooth.ko not loaded after 120 s, not loading hci_vhci" >&2
+        exit 1
+    fi
+    sleep 1
+    i=$((i + 1))
+done
+
+if ! insmod "$MOD"; then
+    echo "gki-hci-vhci: could not load $MOD" >&2
+    exit 1
+fi
+echo "gki-hci-vhci: loaded hci_vhci after ${i} s"

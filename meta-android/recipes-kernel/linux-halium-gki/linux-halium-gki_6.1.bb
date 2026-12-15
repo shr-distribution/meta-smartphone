@@ -145,5 +145,13 @@ do_deploy() {
     # stopped the vendor's modules from loading.
     install -m 0644 ${B}/Module.symvers ${DEPLOYDIR}/Module.symvers
     install -m 0644 ${B}/.config ${DEPLOYDIR}/kernel-config
+    # The one module LuneOS needs that the stock system_dlkm does not ship:
+    # the virtual HCI bluebinder hands the Android Bluetooth HAL to BlueZ
+    # through. Its CRCs match the stock bluetooth.ko it depends on (same KMI),
+    # so it loads next to Google's modules; gki-hci-vhci installs it.
+    if grep -q '^CONFIG_BT_HCIVHCI=m$' ${B}/.config; then
+        install -d ${DEPLOYDIR}/modules
+        install -m 0644 ${B}/drivers/bluetooth/hci_vhci.ko ${DEPLOYDIR}/modules/hci_vhci.ko
+    fi
 }
 addtask deploy after do_compile before do_build

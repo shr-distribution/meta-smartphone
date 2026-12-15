@@ -1,0 +1,15 @@
+[Unit]
+Description=Load the virtual HCI module for bluebinder (/dev/vhci)
+# bluetooth.ko, which hci_vhci depends on, comes from the stock system_dlkm
+# and is loaded by Android's init in the container.
+After=android-system.service
+Wants=android-system.service
+# bluebinder's sandbox resolves DeviceAllow=/dev/vhci when it starts, so the
+# node has to exist by then.
+Before=bluebinder.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gki-hci-vhci-load
+TimeoutStartSec=150
