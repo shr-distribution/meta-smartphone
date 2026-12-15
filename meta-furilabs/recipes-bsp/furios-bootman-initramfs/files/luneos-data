@@ -1,0 +1,182 @@
+#!/bin/sh
+# radon: give a read-only LuneOS rootfs its writable data, on FuriOS' initramfs.
+#
+# radon boots our kernel with FuriLabs' prebuilt bootman initramfs (see
+# furios-bootman-initramfs_1.0.bb). With LVM, that initramfs mounts the chosen
+# logical volume as the root and stops there: /userdata is a plain directory on
+# the root volume, and so are /var, /home and the Android container's data. That
+# is fine for FuriOS, which keeps its root writable, and fatal for a read-only
+# LuneOS root - measured on the device on 5 Dec 2026: lxc-start could not open
+# /var/log/lxc-android.log, so the Android container never started and there
+# was no UI, no Wi-Fi; db8, settings and filecache failed on /var and
+# /media/internal.
+#
+# LuneOS' own initramfs solves this in process_bind_mounts() (meta-android's
+# init.sh): /var, /home, /media/internal, /media/cryptofs and /media/developer
+# are bound from <userdata>/luneos-data, seeded from the image on first boot.
+# This script does the same, with the LVM volume "luneos-data" as the userdata.
+#
+# It runs from /scripts/local-bottom, i.e. at the end of FuriOS' mountroot(),
+# after the root is at ${rootmnt}, the Android rootfs image is mounted at
+# ${rootmnt}/var/lib/lxc/android/rootfs and /android/data is bound from
+# ${rootmnt}/userdata/android-data - which is still the root volume's copy, so
+# that bind is redone on the data volume here.
+#
+# It is a separate process (run_scripts runs each entry of ORDER as a command),
+# so FuriOS' tell_kmsg is not available; log() writes to the same place.
+
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+    prereqs) prereqs; exit 0 ;;
+esac
+
+log() { echo "initrd: luneos-data: $*" > /dev/kmsg; }
+
+VG="${LUNEOS_VG:-furios}"
+DATA_LV="${LUNEOS_DATA_LV:-luneos-data}"
+dev="/dev/$VG/$DATA_LV"
+rootmnt="${rootmnt:-/root}"
+
+if grep -q luneos.data.disable /proc/cmdline; then
+    log "luneos.data.disable given, leaving the root's own /var and /home"
+    exit 0
+fi
+
+# This ramdisk boots whatever volume bootman picked. Only a LuneOS root gets
+# LuneOS' data layout.
+if [ ! -e "$rootmnt/etc/luneos-release" ]; then
+    log "$rootmnt is not LuneOS, nothing to do"
+    exit 0
+fi
+
+if [ ! -b "$dev" ]; then
+    log "WARNING no $dev - /var, /home and /userdata stay on the root volume"
+    log "create it with: lvcreate -L <size> -n $DATA_LV $VG && mke2fs -t ext4 -L $DATA_LV $dev"
+    exit 0
+fi
+
+mkdir -p "$rootmnt/userdata"
+if ! mount -o discard,nosuid,nodev "$dev" "$rootmnt/userdata"; then
+    log "WARNING could not mount $dev - /var, /home and /userdata stay on the root volume"
+    exit 0
+fi
+log "mounted $dev on /userdata"
+
+# The Android container's data, as FuriOS' mountroot binds it, but from the
+# data volume rather than from the directory it has just been mounted over.
+mkdir -p "$rootmnt/userdata/android-data"
+umount "$rootmnt/android/data" 2>/dev/null
+mkdir -p "$rootmnt/android/data"
+mount -o bind "$rootmnt/userdata/android-data" "$rootmnt/android/data" ||
+    log "WARNING could not bind /android/data"
+
+datadir="$rootmnt/userdata/luneos-data"
+mkdir -p "$datadir"
+
+# Copy $1 (a directory under the root) to $datadir, except var/lib/lxc/android,
+# which holds the 1 GB Android rootfs image and is bound back in below rather
+# than copied. LuneOS' init.sh does this with tar -X; the exclusion is walked by
+# hand here so as not to depend on which tar options this busybox has.
+seed_dir() {
+    # busybox ash has local, and the recursion needs it.
+    # shellcheck disable=SC3043
+    local _src="$1" _e _rel
+    mkdir -p "$datadir/$_src"
+    chmod "$(stat -c %a "$rootmnt/$_src")" "$datadir/$_src"
+    chown "$(stat -c %u:%g "$rootmnt/$_src")" "$datadir/$_src"
+    for _e in "$rootmnt/$_src"/* "$rootmnt/$_src"/.[!.]*; do
+        [ -e "$_e" ] || [ -L "$_e" ] || continue
+        _rel="${_e#"$rootmnt"/}"
+        case "$_rel" in
+            var/lib|var/lib/lxc) seed_dir "$_rel"; continue ;;
+        esac
+        [ "$_rel" = "var/lib/lxc/android" ] && continue
+        cp -a "$_e" "$datadir/$_rel" || log "WARNING could not copy /$_rel"
+    done
+}
+
+if [ ! -e "$datadir/.firstboot_done" ]; then
+    log "first boot: copying /var and /home to $DATA_LV"
+    for d in var home; do
+        rm -rf "${datadir:?}/$d"
+        seed_dir "$d"
+    done
+
+    mkdir -p "$datadir/userdata"
+    cp -a "$rootmnt/media/internal/." "$datadir/userdata/" ||
+        log "WARNING could not copy the image's /media/internal"
+
+    # Seeded like the rest: it is bound over the image's /media/cryptofs, which
+    # holds the opkg feed configs Preware reads.
+    rm -rf "$datadir/userdata/.cryptofs"
+    mkdir -p "$datadir/userdata/.cryptofs"
+    cp -a "$rootmnt/media/cryptofs/." "$datadir/userdata/.cryptofs/" ||
+        log "WARNING could not copy the image's /media/cryptofs"
+
+    touch "$datadir/.firstboot_done"
+fi
+
+# The LXC container's configuration and rootfs image stay on the read-only
+# root. Keep a mount of them on the data volume and point /var/lib/lxc/android
+# there, as LuneOS' init.sh does; the relative link resolves both before and
+# after switch_root.
+mkdir -p "$datadir/luneos-lxc-android"
+mount -o bind "$rootmnt/var/lib/lxc/android" "$datadir/luneos-lxc-android"
+mount --move "$rootmnt/var/lib/lxc/android/rootfs" "$datadir/luneos-lxc-android/rootfs" || true
+if [ ! -e "$datadir/var/lib/lxc/android" ]; then
+    mkdir -p "$datadir/var/lib/lxc"
+    ln -sf ../../../userdata/luneos-data/luneos-lxc-android "$datadir/var/lib/lxc/android"
+fi
+
+# No setuid programs or device nodes from user data. A bind mount takes the
+# source mount's flags, hence the second, remount step.
+bind_rw() {
+    mount -o bind "$1" "$2" || { log "WARNING could not bind $2"; return 1; }
+    mount -o "remount,bind,rw,$3" "$1" "$2" || log "WARNING $2 stays without $3"
+}
+
+for d in var home; do
+    bind_rw "$datadir/$d" "$rootmnt/$d" nosuid,nodev
+done
+
+# The machine ID lives on the data volume and is bound over /etc/machine-id,
+# so a read-only root keeps one identity (journal, adb serial) across boots.
+etcid="$rootmnt/etc/machine-id"
+store="$datadir/machine-id"
+id_ok() { grep -qxE '[0-9a-f]{32}' "$1" 2>/dev/null && ! grep -qx '0\{32\}' "$1"; }
+if ! id_ok "$store"; then
+    if id_ok "$etcid"; then
+        cp "$etcid" "$store.tmp"
+    else
+        hexdump -n 16 -e '16/1 "%02x" "\n"' /dev/urandom |
+            awk '{ printf "%s4%s%x%s\n", substr($0, 1, 12), substr($0, 14, 3),
+                   8 + index("0123456789abcdef", substr($0, 17, 1)) % 4,
+                   substr($0, 18) }' > "$store.tmp"
+    fi
+    if id_ok "$store.tmp"; then
+        chmod 0444 "$store.tmp" && mv -f "$store.tmp" "$store"
+    else
+        rm -f "$store.tmp"
+        log "WARNING could not store a machine-id"
+    fi
+fi
+if id_ok "$store" && [ -f "$etcid" ] && [ ! -L "$etcid" ]; then
+    mount -o bind "$store" "$etcid" || log "WARNING could not bind /etc/machine-id"
+fi
+
+# The user's files are not run from; apps installed in cryptofs and developer
+# mode's are, so those two keep exec.
+bind_rw "$datadir/userdata" "$rootmnt/media/internal" nosuid,nodev,noexec
+bind_rw "$datadir/userdata/.cryptofs" "$rootmnt/media/cryptofs" nosuid,nodev
+if [ -d "$rootmnt/media/developer" ]; then
+    if [ ! -d "$datadir/developer" ]; then
+        mkdir -p "$datadir/developer"
+        cp -a "$rootmnt/media/developer/." "$datadir/developer/" ||
+            log "WARNING could not copy the image's /media/developer"
+    fi
+    bind_rw "$datadir/developer" "$rootmnt/media/developer" nosuid,nodev
+fi
+
+log "/var, /home, /media/internal, /media/cryptofs and /media/developer are on $DATA_LV"
+exit 0
