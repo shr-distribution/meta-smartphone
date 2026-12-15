@@ -55,6 +55,16 @@ waydroid_kernel_config() {
     # "RTNETLINK answers: Operation not supported".
     waydroid_kernel_conf VETH y
 
+    # The CHECKSUM iptables target. waydroid-net.sh start runs under set -e and
+    # its last rule is
+    #   iptables -t mangle -A POSTROUTING -o waydroid0 -p udp --dport 68 \
+    #       -j CHECKSUM --checksum-fill
+    # so without it the whole network setup aborts and the container never
+    # starts ("Command failed: ... waydroid-net.sh start"). Seen on sunfish,
+    # whose LineageOS config leaves it off; sargo's happens to have it. Needs
+    # IP_NF_MANGLE and NETFILTER_ADVANCED, which every Android kernel has.
+    waydroid_kernel_conf NETFILTER_XT_TARGET_CHECKSUM y
+
     # Overlays for /system and /vendor. Waydroid catches the mount failure and
     # disables the feature, so this degrades rather than breaks, but without it
     # nothing the user changes in the Android system image survives.
@@ -72,6 +82,21 @@ waydroid_kernel_config() {
     # container's cgroup - waydroid#346. Android defconfigs turn it on;
     # upstream's default is n, and sargo, which works, has it off.
     waydroid_kernel_conf RT_GROUP_SCHED n
+
+    # The memory cgroup controller. Android 13+ GSIs' init and libprocessgroup
+    # build a cgroup-v2 memory hierarchy at boot (the "memory_recursiveprot"
+    # mount option and "+memory" controller activation); without CONFIG_MEMCG
+    # the kernel's cgroup2 has no memory controller, those steps fail
+    # ("cgroup2: unknown option memory_recursiveprot", "Activation of cgroup
+    # controller +memory failed ... Invalid argument"), and the container's
+    # zygote then crash-loops on SIGSEGV - system_server never starts, the
+    # waydroidplatform service never registers and no Android app appears.
+    # Seen on sunfish, whose LineageOS config has "# CONFIG_MEMCG is not set"
+    # (phones drop it for the per-page overhead); the GSI needs it. MEMCG_SWAP
+    # rides along where the tree still has a separate swap-accounting symbol;
+    # olddefconfig drops it harmlessly where it does not, as with PSI below.
+    waydroid_kernel_conf MEMCG y
+    waydroid_kernel_conf MEMCG_SWAP y
 
     # Pressure stall information. Upstream blames a missing PSI for
     # "WARNING: Service manager /dev/binder has died".

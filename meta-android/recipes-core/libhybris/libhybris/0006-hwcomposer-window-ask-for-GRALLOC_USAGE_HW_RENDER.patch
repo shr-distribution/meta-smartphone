@@ -1,0 +1,67 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Subject: [PATCH] hwcomposer window: ask for GRALLOC_USAGE_HW_RENDER
+
+The window's buffers are EGL render targets, but its usage was only
+HW_COMPOSER | HW_FB. Android's FramebufferSurface, the buffers this window
+stands in for, asks for HW_FB | HW_RENDER | HW_COMPOSER.
+
+The missing bit matters on QTI gralloc1: IsUBwcEnabled() enables UBWC for any
+COMPOSER_CLIENT_TARGET (HW_FB) RGBA buffer and only asks the GPU, which is
+where vendor.gralloc.disable_ubwc is honoured, when GPU usage is set. So the
+property was ignored and the buffers were flagged UBWC. On the Sony Xperia X
+(suzu, MSM8956, LineageOS 20 vendor with vendor.gralloc.disable_ubwc=1) they
+came out at the linear size, SDM committed them as MDP_RGBA_8888_UBWC, and
+mdss rejected every frame:
+
+  mdss_mdp_data_get_and_validate_size: Buffer size=8355840, expected size=8417280
+
+8417280 - 8355840 = 61440 is exactly the UBWC metadata plane of a 1088x1920
+RGBA buffer. The screen stayed black.
+
+Adding HW_RENDER makes gralloc ask the GPU as it does for SurfaceFlinger.
+Where UBWC is allowed nothing changes; where the vendor disables it the
+buffers become linear. EGLs that set their own usage (the Mali Utgard one
+sets 0x1e02) already include HW_RENDER.
+
+Tested on the Xperia X: with this change the frames are accepted and the
+LuneOS UI shows.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+--- a/egl/platforms/hwcomposer/hwcomposer_window.cpp
++++ b/egl/platforms/hwcomposer/hwcomposer_window.cpp
+@@ -162,6 +162,15 @@ static uint64_t hwc_window_fb_usage()
+     return no_hw_fb ? 0 : GRALLOC_USAGE_HW_FB;
+ }
+ 
++/*
++ * The window's buffers are always EGL render targets, so they carry
++ * GRALLOC_USAGE_HW_RENDER, as Android's FramebufferSurface asks for
++ * HW_FB | HW_RENDER | HW_COMPOSER. Without it QTI gralloc1 never asks the GPU
++ * whether UBWC is allowed, so vendor.gralloc.disable_ubwc is ignored and the buffer
++ * is flagged UBWC. On the Xperia X (MSM8956) such buffers came out at the linear
++ * size, and mdss rejected every frame ("Buffer size=8355840, expected
++ * size=8417280", the difference being the UBWC metadata plane).
++ */
+ ////////////////////////////////////////////////////////////////////////////////
+ HWComposerNativeWindow::HWComposerNativeWindow(unsigned int width, unsigned int height, unsigned int format)
+ {
+@@ -169,7 +178,7 @@ HWComposerNativeWindow::HWComposerNativeWindow(unsigned int width, unsigned int
+     m_width = width;
+     m_height = height;
+     m_bufFormat = format;
+-    m_usage = GRALLOC_USAGE_HW_COMPOSER|hwc_window_fb_usage();
++    m_usage = GRALLOC_USAGE_HW_COMPOSER|GRALLOC_USAGE_HW_RENDER|hwc_window_fb_usage();
+     m_bufferCount = 2;
+     m_nextBuffer = 0;
+     m_transformHint = 0;
+@@ -478,7 +487,7 @@ unsigned int HWComposerNativeWindow::getUsage() const
+  */
+ int HWComposerNativeWindow::setUsage(uint64_t usage)
+ {
+-    usage |= GRALLOC_USAGE_HW_COMPOSER|hwc_window_fb_usage();
++    usage |= GRALLOC_USAGE_HW_COMPOSER|GRALLOC_USAGE_HW_RENDER|hwc_window_fb_usage();
+     int need_realloc = (m_usage != usage);
+     TRACE("usage=x%" PRIx64 " realloc=%d", usage, need_realloc);
+     m_usage = usage;
