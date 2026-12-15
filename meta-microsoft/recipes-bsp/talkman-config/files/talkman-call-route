@@ -1,0 +1,40 @@
+#!/bin/sh
+# talkman codec route for calls, as the Windows ACDB devices do it:
+#   handset : HANDSET_SPKR (SLIMBUS_0_RX mono -> WCD9330 RX1 -> EAR) + HANDSET_MIC (DMIC1, bottom)
+#   speaker : loudspeaker (MM1 -> QUAT_MI2S_RX -> TAS2552) + DMIC1 (Windows uses DMIC3; ours is weak, DMIC1 works)
+#   media   : loudspeaker + bottom mic (the non-call default)
+# The Pulse sink/source are suspended while the route changes: q6routing and the SLIM TX mux misbehave when switched
+# under a running stream. Usage: talkman-call-route handset|speaker|media
+A="amixer -c0 -q cset"
+MODE=${1:-media}
+pactl suspend-sink pcm_output 1 2>/dev/null
+pactl suspend-source pcm_input 1 2>/dev/null
+case $MODE in
+handset)
+	# QUAT 1 then 0 first: q6routing never powers the old BE down on its own
+	$A name='QUAT_MI2S_RX Audio Mixer MultiMedia1' 1; $A name='QUAT_MI2S_RX Audio Mixer MultiMedia1' 0
+	$A name='SLIMBUS_0_RX Audio Mixer MultiMedia1' 1
+	$A name='SLIM RX1 MUX' AIF1_PB; $A name='SLIM RX2 MUX' ZERO
+	$A name='RX1 MIX1 INP1' RX1; $A name='RX1 INTERP' 'RX1 MIX2'
+	$A name='CLASS_H_DSM MUX' DSM_HPHL_RX1; $A name='DAC1 Switch' 1
+	$A name='RX1 Digital Volume' 84; $A name='EAR PA Gain' POS_6_DB
+	$A name='DEC7 MUX' DMIC1; $A name='DEC7 Volume' 120; $A name='SLIM TX8 MUX' DEC7
+	;;
+speaker|media)
+	$A name='SLIMBUS_0_RX Audio Mixer MultiMedia1' 0
+	$A name='DAC1 Switch' 0; $A name='SLIM RX1 MUX' ZERO
+	$A name='QUAT_MI2S_RX Audio Mixer MultiMedia1' 1
+	if [ "$MODE" = speaker ]; then
+		# DMIC1 (bottom) here too: the user found it picks up speech from the desk; DMIC3 (rear, by the speaker) is weak
+		$A name='DEC7 MUX' DMIC1; $A name='DEC7 Volume' 120; $A name='SLIM TX8 MUX' DEC7
+	else
+		$A name='DEC8 MUX' DMIC2; $A name='DEC8 Volume' 120; $A name='SLIM TX8 MUX' DEC8
+	fi
+	;;
+*) echo "usage: $0 handset|speaker|media"; exit 1 ;;
+esac
+$A name='AIF1_CAP Mixer SLIM TX7' 0; $A name='AIF1_CAP Mixer SLIM TX8' 1
+$A name='MultiMedia2 Mixer SLIMBUS_0_TX' 1
+pactl suspend-source pcm_input 0 2>/dev/null
+pactl suspend-sink pcm_output 0 2>/dev/null
+echo "call-route: $MODE"

@@ -1,0 +1,34 @@
+The OpenEmbedded BSP layer for Microsoft devices
+
+Machines:
+  talkman - Microsoft Lumia 950 (RM-1104/RM-1105/RM-1118, MSM8992), on a
+            mainline kernel. Booted from Windows 10 Mobile's boot manager
+            through UEFI (dual boot), see conf/machine/talkman-STATUS.md for
+            what works and how to install.
+
+This layer depends on:
+
+URI: git://github.com/openembedded/oe-core.git
+layers: meta
+branch: wrynose
+
+URI: git://github.com/openembedded/meta-oe.git
+layers: meta-oe
+branch: wrynose
+
+URI: git://github.com/shr-distribution/meta-smartphone.git
+layers: meta-qualcomm-modems
+branch: wrynose
+
+The kernel is the talkman/7.3-rc2/mainline branch of
+https://github.com/shr-distribution/linux.
+
+The modem, audio DSP, GPU and Wi-Fi/Bluetooth firmware is not redistributable
+by this layer: firmware-microsoft-talkman fetches it from a contributor's
+repository, or from a local tarball set in TALKMAN_FIRMWARE.
+
+If you want to contribute changes, send pull requests on GitHub.
+
+If you want to discuss this layer join us on #webos-ports on Libera IRC network.
+
+Main layer maintainers: Starkka15 (https://github.com/Starkka15)

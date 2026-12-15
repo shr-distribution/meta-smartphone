@@ -1,0 +1,15 @@
+[Unit]
+Description=Lumia 950: DHCP for the computer on the USB network link
+# The initramfs sets the USB network up (usb0 at 172.16.45.2) and runs udhcpd until switch_root, then stops it.
+# This takes over, so a computer plugged in later, or again, still gets 172.16.45.1.
+After=network-pre.target
+
+[Service]
+ExecStartPre=/bin/sh -c 'i=0; until ip -4 addr show usb0 | grep -q 172.16.45.2 || [ $i -ge 30 ]; do i=$((i+1)); sleep 1; done'
+ExecStartPre=/bin/sh -c 'mkdir -p /run/udhcpd; : > /run/udhcpd/leases; printf "interface usb0\nstart 172.16.45.1\nend 172.16.45.1\nmax_leases 1\noption subnet 255.255.255.0\nlease_file /run/udhcpd/leases\n" > /run/udhcpd/udhcpd.conf'
+ExecStart=/usr/sbin/udhcpd -f /run/udhcpd/udhcpd.conf
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,2 @@
+# The embedded modem's first AT port appears whenever the modem (re)starts: after a crash, set the modem up again
+SUBSYSTEM=="wwan", KERNEL=="wwan0at0", ACTION=="add", TAG+="systemd", ENV{SYSTEMD_WANTS}+="modem-recover.service"
