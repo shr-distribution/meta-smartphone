@@ -38,6 +38,14 @@ USAGE = {
 # column itself, so do that here.
 AUTH = {"pap": 1, "chap": 2}
 
+# IMS APNs mbpi does not list. luneos-imsd brings up the IMS PDN over LTE itself, and the RIL only
+# sets up a data call for an APN it finds in this table. Odido (204 16, shared by Ben) answers on
+# the GSMA well-known "ims" APN with an IPv6-only PDN, so ask for IPV4V6 at home and roaming.
+# (name, mcc, mnc, apn)
+IMS = [
+    ("Odido IMS", "204", "16", "ims"),
+]
+
 
 def text(el, tag):
     child = el.find(tag)
@@ -92,6 +100,10 @@ def main():
         seen.add(r[1:])
         db.execute("INSERT INTO carriers (name, numeric, mcc, mnc, apn, user, password, authtype,"
                    " type, protocol) VALUES (?,?,?,?,?,?,?,?,?,?)", r)
+    for name, mcc, mnc, value in IMS:
+        db.execute("INSERT INTO carriers (name, numeric, mcc, mnc, apn, user, password, authtype,"
+                   " type, protocol, roaming_protocol) VALUES (?,?,?,?,?,'','',0,'ims',"
+                   "'IPV4V6','IPV4V6')", (name, mcc + mnc, mcc, mnc, value))
     db.commit()
     count = db.execute("SELECT count(*) FROM carriers").fetchone()[0]
     db.close()

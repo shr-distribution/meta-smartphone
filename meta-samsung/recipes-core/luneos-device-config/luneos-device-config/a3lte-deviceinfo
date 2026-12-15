@@ -65,6 +65,17 @@ deviceinfo_vowifi_userspace="true"
 # call and swap, and SMS both ways over IMS have worked on Vodafone NL.
 deviceinfo_binder_ext_plugin="imsd"
 
+# The modem sees a SIM card go but never one come in: with a card put in while running, libsec-ril
+# logged nothing, and neither oFono's Online/Powered cycle, a restarted rild nor setSimCardPower
+# (REQUEST_NOT_SUPPORTED) found it - only a restart does (2 Dec 2026). The shell offers one when a
+# card is taken out.
+deviceinfo_sim_hotplug="false"
+
+# IMS over LTE too, preferred to Wi-Fi: the A3 makes VoLTE calls through luneos-imsd over the LTE IMS
+# PDN (Odido, 1 Dec 2026), with the ePDG tunnel held down while LTE carries IMS. Without these imsd
+# registers only over Wi-Fi.
+deviceinfo_vowifi_imsd_args="--lte --prefer-lte"
+
 # The rt5033 fuel gauge reports a percentage and a voltage but no capacity (charge_now 1, no
 # charge_full), so batteryd showed 0.001 mAh of -1. The pack's rating, from LineageOS' a3lte
 # power_profile.xml (battery.capacity). nyx takes the design figure only together with a full one,
