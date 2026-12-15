@@ -222,6 +222,14 @@ deviceinfo_has_als="true"
 # face unlock.
 deviceinfo_has_fingerprint="false"
 
+# Double tap to wake. The Synaptics S2716B detects the double tap with the
+# display off, and our build of its driver (linux-zinwa-q25, patch 0007, the
+# vendor's has no code for it) reports it as KEY_WAKEUP (143, nyx's default)
+# from the touchscreen's input device. Its switch, wake_gesture, takes 1 and 0
+# and hangs off that input device, whose number is not stable, hence the
+# wildcard.
+deviceinfo_touchscreen_wake_gesture_path="/sys/bus/i2c/devices/0-0067/input/input*/wake_gesture"
+
 # NOT copied from the MP01:
 #
 #   deviceinfo_battery_critical_percent="0"

@@ -64,7 +64,7 @@ require recipes-kernel/linux/linux-unihertz-mt6771.inc
 # boot - the Ubuntu Touch port for these two devices still packs the *stock*
 # prebuilt kernel and builds only loadable modules out of this tree. We are
 # ahead of upstream in asking it to be a whole kernel.
-SRCREV = "400922ab23d327d0445b84329df1cfc93697331e"
+SRCREV = "0e406f5ed87c8ce63518268cb5126bac340185ea"
 
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=unihertz-mt6771/4.14/halium-11.0;protocol=https \
            file://luneos.cfg \

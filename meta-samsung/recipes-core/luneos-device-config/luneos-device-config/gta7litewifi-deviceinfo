@@ -92,3 +92,12 @@ deviceinfo_battery_design_capacity_mah="5100"
 # A Wi-Fi-only tablet: no modem, so no IRadio slot. Skips the ofono generator's wait for one,
 # which cost about 35 seconds of every boot before the UI (measured on the SM-T520, 4 Oct 2026).
 deviceinfo_modem="false"
+
+# Double tap to wake. The FocalTech FT8201 detects the double tap with the
+# display off, and Samsung's driver reports it as KEY_WAKEUP (143, nyx's
+# default) from the touchscreen's input device, with the stock kernel. The
+# switch is Samsung's touch command node, which takes a command and its
+# argument in place of 1 and 0.
+deviceinfo_touchscreen_wake_gesture_path="/sys/class/sec/tsp/cmd"
+deviceinfo_touchscreen_wake_gesture_on="aot_enable,1"
+deviceinfo_touchscreen_wake_gesture_off="aot_enable,0"

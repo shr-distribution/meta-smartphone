@@ -83,3 +83,10 @@ deviceinfo_vowifi_imsd_args="--lte --prefer-lte"
 # then derives the charge in mAh from the percentage.
 deviceinfo_battery_full_capacity_mah="1900"
 deviceinfo_battery_design_capacity_mah="1900"
+
+# Double tap to wake. The Zinitix BT541 has no wake gesture of its own that
+# is known: the driver (kernel branch from cb9fac92bfa3) keeps it powered at
+# display off while the switch is on, counts the taps itself and reports
+# KEY_WAKEUP (143, nyx's default) from the touchscreen's input device. That
+# costs standby power, which was not measured. The switch takes 1 and 0.
+deviceinfo_touchscreen_wake_gesture_path="/sys/module/zinitix_bt541_ts/parameters/dt2w"

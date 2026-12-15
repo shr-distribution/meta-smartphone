@@ -77,7 +77,11 @@ do_configure:append() {
     oe_runmake_call olddefconfig || oe_runmake oldnoconfig
 }
 
-SRCREV = "06ec0a281df191d7ecfaa5fb7e4ab42b2311514f"
+# "hammerhead: double tap to wake, counted by the kernel" - with
+# /sys/android_touch/doubletap2wake at 1 the touch controller and the panel it
+# is part of stay awake at display off, and a double tap is reported as
+# KEY_WAKEUP from the touchscreen's input device.
+SRCREV = "8e315051035fc953908e0c282026ef071215179b"
 
 LINUX_VERSION = "3.4.0"
 PV = "${LINUX_VERSION}+git"
