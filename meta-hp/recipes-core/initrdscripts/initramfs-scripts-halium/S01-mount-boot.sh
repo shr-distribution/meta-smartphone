@@ -53,65 +53,20 @@ if [ ! -e $syspart ]; then
     panic "Failed to find root partition !"
 fi
 
-# create a file corresponding to Halium's naming criteria for userdata partition
-ln -s media /dev/store/userdata
-
-# override process_bind_mounts(), because in our case userdata is vfat
-# So the symlinks won't be allowed in there
-# Therefore, don't move /home and /var out of the system partition.
-# Of course, it means the latter needs to be read-write on tenderloin.
-process_bind_mounts() {
-    tell_kmsg "We are using process_bind_mounts from S01-mount-boot.sh"
-    tell_kmsg "userdata is vfat: override process_bind_mounts"
-    tell_kmsg "rootmnt: ${rootmnt}"
-    datadir=${rootmnt}/userdata/$distro_name-data
-    tell_kmsg "Preparing datadir: $datadir"
-    if [ ! -e $datadir/.firstboot_done ] ; then
-        tell_kmsg "First boot detected: binding /var and /home to a read-write copy"
-
-        echo "var/lib/lxc/android" > /to_exclude.txt
-    
-        for dir in var home ; do
-            rm -rf $datadir/$dir
-            mkdir -p $datadir/$dir
-
-            # Copy initial content to new location outside rootfs
-            #cp -ra ${rootmnt}/$dir/* $datadir/$dir
-            # Use 'tar' to be able to exclude /var/lib/lxc/android 
-            tar -C ${rootmnt} -c -X /to_exclude.txt $dir | tar -x -C $datadir/
-            # cp -ra ${rootmnt}/$dir/* $datadir/$dir
-        done
-        rm /to_exclude.txt
-    
-        mkdir -p $datadir/userdata
-        # Copy initial media to userdata
-        cp -ra ${rootmnt}/media/internal/* $datadir/userdata/
-
-        # setup cryptofs which is not a real cryptofs yet
-        if [ -d $datadir/userdata/.cryptofs ] ; then
-            rm -rf $datadir/userdata/.cryptofs
-        fi
-        mkdir -p $datadir/userdata/.cryptofs
-
-        # We're done with our first boot actions
-        touch $datadir/.firstboot_done
-        
-        # before bind-mounting, keep a mount point to the original lxc-android copy
-        mkdir -p $datadir/luneos-lxc-android
-        mount -o bind ${rootmnt}/var/lib/lxc/android $datadir/luneos-lxc-android
-        # this is also needed, in the scenario of a system-as-root mount
-        mount --move ${rootmnt}/var/lib/lxc/android/rootfs $datadir/luneos-lxc-android/rootfs || true
-        # point lxc android container to the read-only folder containing the configuration and the rootfs
-        if [ ! -e $datadir/var/lib/lxc/android ]; then
-            mkdir -p $datadir/var/lib/lxc
-            ln -sf /userdata/luneos-data/luneos-lxc-android $datadir/var/lib/lxc/android
-        fi
-        
-        tell_kmsg "Bind-mount the directories"
-        # bind-mount the directories to their correct place
-        for dir in var home ; do
-            mount -o bind,rw $datadir/$dir ${rootmnt}/$dir
-        done
-
-    fi
-}
+# Point Halium's "userdata" partition at our dedicated ext4 data volume
+# (store/luneos-data), NOT at the vfat store/media.
+#
+# Historically this symlinked "userdata" to the vfat "media" LV, which could not
+# hold the /var and /home bind sources (no symlinks, no POSIX modes on vfat), so
+# this script had to override process_bind_mounts() and keep a writable rootfs.
+# The ext4 luneos-data volume removes that limitation: the generic, hardened
+# process_bind_mounts() in init.sh binds /var and /home from it on a read-only
+# rootfs, exactly as it does on every other Halium device. So we no longer
+# override it here.
+#
+# The vfat store/media keeps its own role - /media/internal plus the cryptofs
+# FUSE over /media/internal/.palm for /media/cryptofs - so apps and user files
+# stay on vfat and are shared with the dual-booted webOS. That takeover is done
+# at runtime by the cryptofs service in the rootfs, not here, because the FUSE
+# daemon has to keep running after switch_root.
+ln -s luneos-data /dev/store/userdata
