@@ -204,6 +204,39 @@ tissot_patch_vendor_for_treble() {
         android_image_write "$workdir/configstore.policy" "$img" "$seccomp"
     fi
 
+    # 3c. Turn the main microphone on for speakerphone calls.
+    #
+    #     The vendor's mixer_paths_mtp.xml (the HAL's paths for this codec)
+    #     sets both microphone selectors in voice-speaker-dmic-ef, the
+    #     speakerphone call path with Fluence, but never "ADC1_INP1 Switch",
+    #     the main microphone's input. Only the adc1 path sets it, and only the
+    #     earpiece path (voice-dmic-ef -> dmic-endfire -> speaker-dmic-endfire)
+    #     includes adc1. So a call taken on the earpiece and moved to the
+    #     loudspeaker kept its microphone, while one on the loudspeaker from the
+    #     start sent silence: Mi A1, 16 Dec 2026, the far end heard nothing
+    #     until the switch was set, and with this line in the path, speakerphone
+    #     and earpiece calls went both ways.
+    #
+    #     One line is added to that path. The build fails if the path is not
+    #     there exactly once, and an image that already has the line is left
+    #     alone.
+    mixer=/etc/mixer_paths_mtp.xml
+    debugfs -R "dump $mixer $workdir/mixer_paths_mtp.xml" $img 2>/dev/null || true
+    if [ ! -s $workdir/mixer_paths_mtp.xml ]; then
+        bbfatal "could not extract $mixer from the tissot vendor.img for the speakerphone microphone fix"
+    fi
+    n=`grep -c '<path name="voice-speaker-dmic-ef">' $workdir/mixer_paths_mtp.xml || true`
+    if [ "$n" != 1 ]; then
+        bbfatal "$mixer has $n voice-speaker-dmic-ef paths, expected 1; refusing to patch a mixer file this recipe does not recognise"
+    fi
+    if sed -n '/<path name="voice-speaker-dmic-ef">/,/<\/path>/p' $workdir/mixer_paths_mtp.xml | grep -q 'ADC1_INP1 Switch'; then
+        bbnote "$mixer already turns ADC1_INP1 on in voice-speaker-dmic-ef; leaving as-is"
+    else
+        sed -i '/<path name="voice-speaker-dmic-ef">/a\        <ctl name="ADC1_INP1 Switch" value="1" />' $workdir/mixer_paths_mtp.xml
+        android_image_write "$workdir/mixer_paths_mtp.xml" "$img" "$mixer"
+        bbnote "patched $mixer: ADC1_INP1 on in voice-speaker-dmic-ef"
+    fi
+
     # 4. Libraries the vendor needs that live on the old device system.img.
     #
     #    Setting ro.vndk.version above is what makes the vendor namespace real,
