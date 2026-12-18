@@ -33,7 +33,7 @@ Upstream-Status: Backport [https://github.com/FuriLabs/initramfs-tools-halium/co
 ---
 --- a/scripts/halium
 +++ b/scripts/halium
-@@ -69,11 +69,34 @@
+@@ -69,11 +69,31 @@
  	#   * "system" if the image should be mounted at '/android/system/'
  	#   * "unknown" if neither is found
  
@@ -47,11 +47,8 @@ Upstream-Status: Backport [https://github.com/FuriLabs/initramfs-tools-halium/co
 +	# rootfs.img on userdata, but the rootfs carries its own copy under
 +	# /var/lib/lxc/android as well, and either may be the one that exists.
 +	# Taken from the FuriLabs fork, which fixed this upstream.
-+	SYSTEM_SEARCH_PATHS="/halium-system/var/lib/lxc/android/system.img"
-+	[ "${file_layout}" = "halium" ] && SYSTEM_SEARCH_PATHS="/tmpmnt/system.img ${SYSTEM_SEARCH_PATHS}"
-+
-+	ROOTFS_SEARCH_PATHS="/halium-system/var/lib/lxc/android/android-rootfs.img"
-+	[ "${file_layout}" = "halium" ] && ROOTFS_SEARCH_PATHS="/tmpmnt/android-rootfs.img ${ROOTFS_SEARCH_PATHS}"
++	SYSTEM_SEARCH_PATHS="/tmpmnt/system.img /halium-system/var/lib/lxc/android/system.img"
++	ROOTFS_SEARCH_PATHS="/tmpmnt/android-rootfs.img /halium-system/var/lib/lxc/android/android-rootfs.img"
 +
 +	for image in ${SYSTEM_SEARCH_PATHS}; do
 +		if [ -f "${image}" ]; then
@@ -73,7 +70,7 @@ Upstream-Status: Backport [https://github.com/FuriLabs/initramfs-tools-halium/co
  }
  
  set_halium_version_properties() {
-@@ -532,26 +555,20 @@
+@@ -529,26 +552,20 @@
  	# Mount the android system partition to a temporary location
  	MOUNT="ro"
  	MOUNT_LOCATION="/android-$ANDROID_IMAGE_MODE"

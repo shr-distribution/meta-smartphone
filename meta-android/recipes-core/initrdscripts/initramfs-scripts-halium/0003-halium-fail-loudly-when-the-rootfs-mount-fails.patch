@@ -32,7 +32,7 @@ Upstream-Status: Pending
 ---
 --- a/scripts/halium
 +++ b/scripts/halium
-@@ -500,14 +500,38 @@
+@@ -497,14 +497,38 @@
  	mkdir -p /halium-system
  
  	tell_kmsg "mounting system rootfs at /halium-system"
@@ -71,7 +71,7 @@ Upstream-Status: Pending
  	fi
  	
  	# Identify image mode: either "rootfs" or "system"
-@@ -521,12 +545,17 @@
+@@ -518,12 +542,17 @@
  	# /.writable_image exist, mount the rootfs as rw
  	if [ -e /tmpmnt/.writable_image ] || [ -e /halium-system/.writable_image ]; then
  		tell_kmsg "mounting $_syspart $imagefile (image developer mode)"

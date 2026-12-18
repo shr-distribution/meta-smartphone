@@ -34,7 +34,7 @@ Upstream-Status: Pending
 ---
 --- a/scripts/halium
 +++ b/scripts/halium
-@@ -242,15 +242,29 @@
+@@ -239,15 +239,29 @@
  
  	path=$1
  
