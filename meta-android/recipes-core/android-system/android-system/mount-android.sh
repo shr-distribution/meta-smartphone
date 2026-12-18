@@ -1140,6 +1140,7 @@ fi
 #   bp4a.251205.006 (Android 16): .text 0x72c50, file offset 0x9cae4
 #   CP1A.260405.005 (Android 16): .text 0x6f9a0, file offset 0x98aac
 #   CP4A.261205.008.B2 (Android 17): .text 0x6fd9c, file offset 0x98ec8
+#   CP4A.261105.040.A1 (Android 17): .text 0x6fd9c, file offset 0x98ec8
 #   SD2A.220601.002.B1 (Android 12): .text 0x60f10, file offset 0x61f10. The
 #     initramfs already loads a patched copy from vendor_boot; this covers
 #     the identical file in vendor_dlkm.
@@ -1155,11 +1156,12 @@ mali_kbase.ko e7197872d06a1d0ddcf155ecca0704977f1ea6db73f76c76444e865005b338c1 4
 mali_kbase.ko bd66de67604175a9a166688ec6fb0b2076d2154d898e73c05db939d733899717 707972 \040\000\200\122 d17b4e3e38eab9acb046177505fb56c001d754772be291e02c7f77dedb1e5bf7
 mali_kbase.ko a053289d2ea0fcae05fff1fe711be3bcfaa1960fb30e37fb3041a462291722c3 625324 \040\000\200\122 85825e8b86d7491ddb1fabd7c7fda543b9214b738343c8e94e3d8b77f97eaadf
 mali_kbase.ko d74ae188bdffd51601a9a3debe28996a3b6b531e56da17ca8b595486ec317a6c 626376 \040\000\200\122 bdbffcd8bf2b91f1b94681f76db4a8e286baf07247609b92a28f983ae9e799cb
+mali_kbase.ko 7112452c37de9b8eedab559189c4824cdd05ff0056e2fb44ea90d3e1e1219900 626376 \040\000\200\122 1f8b58c19b674016d224bf807946a56738a033295ae397a19df7367954c24e09
 "
 patch_vendor_dlkm_modules() {
     _pd=/vendor_dlkm/lib/modules
     [ -d "$_pd" ] || return 0
-    echo "$VENDOR_DLKM_PATCHES" | while read -r _pf _pbefore _poff _pbytes _pafter; do
+    printf '%s\n' "$VENDOR_DLKM_PATCHES" | while read -r _pf _pbefore _poff _pbytes _pafter; do
         [ -n "$_pf" ] && [ -f "$_pd/$_pf" ] || continue
         # Already bound over by an earlier start of this service: then the
         # file reads as the patched build and nothing matches here.
