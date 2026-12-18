@@ -1,0 +1,12 @@
+[Unit]
+Description=Lumia 950: look for the network again when the modem loses it
+After=ofono.service
+Requires=ofono.service
+
+[Service]
+ExecStart=/usr/sbin/modem-netreg-watch.sh
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

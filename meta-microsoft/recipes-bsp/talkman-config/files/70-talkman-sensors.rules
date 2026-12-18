@@ -1,0 +1,2 @@
+# QPDS-T900: 37 cycles (101 ms) of light integration, one cycle (2.73 ms) sees nothing indoors
+ACTION=="add|change", SUBSYSTEM=="iio", ATTR{name}=="apds9930", ATTR{in_intensity0_integration_time}="0.101010"

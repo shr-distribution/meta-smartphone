@@ -50,6 +50,7 @@ SRC_URI = "\
     file://0004-mali-r32p1-find-the-context-s-task-without-a-pid-nam.patch \
     file://0005-Bluetooth-hci_vhci-do-not-let-the-core-suspend-a-vhc.patch \
     file://0006-wifi-cfg80211-add-Chen-Yu-Tsai-s-regulatory-database.patch \
+    file://0007-Input-synaptics_dsx-wake-on-a-double-tap-of-the-dark.patch \
     file://luneos.cfg;subdir=frag \
 "
 SRCREV_kernel = "2a873a3511ee0eeead1442e60145093192a4535d"
@@ -274,6 +275,16 @@ do_install() {
         ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/mali_kbase_mt6789.ko
     ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
         ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/mali_kbase_mt6789.ko
+
+    # The touch panel's driver, patched (0007) for the controller's wakeup
+    # gesture: double tap to wake. It too is a vendor_dlkm module and goes
+    # the same way. It cannot be swapped on a running system - the vendor's
+    # module does not undo its registrations on removal and the kernel oopses
+    # when ours then loads - so it has to be the one loaded at boot.
+    install -m 0644 ${B}/drivers/input/touchscreen/mtk_touchscreen_hodafonehw/mtk_touchscreen_hodafonehw.ko \
+        ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/mtk_touchscreen_hodafonehw.ko
+    ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
+        ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/mtk_touchscreen_hodafonehw.ko
 }
 
 # Two packages because they go to two places: ${PN} into the initramfs

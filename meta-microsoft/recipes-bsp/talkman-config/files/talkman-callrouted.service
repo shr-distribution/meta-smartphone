@@ -1,0 +1,14 @@
+[Unit]
+Description=Lumia 950 call audio routing (earpiece / speaker / media, following audiod)
+# Restarted with audiod: a getStatus subscription does not survive an audiod restart.
+BindsTo=audiod.service
+After=audiod.service talkman-audio.service
+
+[Service]
+ExecStart=/usr/sbin/talkman-callrouted
+ExecStopPost=-/usr/sbin/talkman-call-route media
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=audiod.service

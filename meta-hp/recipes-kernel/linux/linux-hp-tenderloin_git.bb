@@ -14,20 +14,20 @@ LIC_FILES_CHKSUM = "file://COPYING;md5=6bc538ed5bd9a7fc9398086aedcd7e46"
 inherit kernel
 
 LINUX_VERSION_EXTENSION = "-luneos"
-LINUX_KMETA_BRANCH = "yocto-6.18"
+LINUX_KMETA_BRANCH = "yocto-7.2"
 KMETA = "kernel-meta"
 KBUILD_DEFCONFIG:tenderloin = "tenderloin_debug_defconfig"
 KCONFIG_MODE = "alldefconfig"
 
-SRCREV_machine = "77b0c4fe6ce0774b986cb5c70fb758f8f09a9570"
-SRCREV_meta = "8ac9b1baf5d3cc1cb53a87a449b52f253dc32cab"
+SRCREV_machine = "b26fe9d28fe60d6b7063e9e6e4989c5245059561"
+SRCREV_meta = "1e30524e9d3f3de02c4288271f747f7351647c6c"
 
 SRC_URI = " \
-    git://github.com/shr-distribution/linux.git;branch=tenderloin/6.18/upstream-patches;protocol=https;name=machine \
+    git://github.com/shr-distribution/linux.git;branch=tenderloin/linux-next;protocol=https;name=machine \
     git://git.yoctoproject.org/yocto-kernel-cache;type=kmeta;name=meta;branch=${LINUX_KMETA_BRANCH};destsuffix=${KMETA} \
 "
 
-LINUX_VERSION = "6.18"
+LINUX_VERSION = "7.1-rc1"
 PV = "${LINUX_VERSION}+git"
 # for bumping PR bump MACHINE_KERNEL_PR in the machine config
 inherit machine_kernel_pr
@@ -58,7 +58,21 @@ do_deploy:append() {
     # pack kernel+dtb as uboot image
     echo "pack kernel+dtb as uboot image..."
     cat ${DEPLOYDIR}/${KERNEL_IMAGETYPE} ${B}/${KERNEL_OUTPUT_DIR}/dts/${KERNEL_DEVICETREE} > ${B}/${KERNEL_OUTPUT}-dtb
-    
+
+    # Pad kernel+dtb so the kernel sub-image ends up 16-byte aligned in the multi-image
+    # packed below. A u-boot multi-image pads each sub-image to a uint32 boundary but
+    # stores unpadded sizes in its size table; bootie's extractor (like moboot before
+    # commit ef1095f5) does not round the running offset up, so an unaligned kernel
+    # component makes it read the initramfs from the wrong offset and memboot fails.
+    # Trailing zeros after the appended DTB are ignored (zImage and DTB are read by
+    # their own declared sizes), so this is harmless for moboot and bootie alike.
+    ksz=`stat -c%s ${B}/${KERNEL_OUTPUT}-dtb`
+    rem=`expr $ksz % 16`
+    if [ "$rem" -ne 0 ]; then
+        pad=`expr 16 - $rem`
+        dd if=/dev/zero bs=1 count=$pad >> ${B}/${KERNEL_OUTPUT}-dtb 2>/dev/null
+    fi
+
 	ENTRYPOINT=${UBOOT_ENTRYPOINT}
 	if [ -n "${UBOOT_ENTRYSYMBOL}" ]; then
 		ENTRYPOINT=`${HOST_PREFIX}nm ${B}/vmlinux | \

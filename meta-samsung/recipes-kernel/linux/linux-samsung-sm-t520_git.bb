@@ -34,7 +34,9 @@ n2awifi, Exynos 5420), built from the exynos5420 community's LineageOS 18.1 bran
 # own stack speaks mgmt 1.0 and never answers StartDiscovery. 83bb8b8 makes the Wi-Fi driver drop, while
 # suspended, multicast IP that an access point turned into unicast (an IGMP query every 20 s woke the tablet).
 # fe70beff402f adds clock_gettime64 and clock_getres_time64 (see halium-kernel-3.4.inc for why).
-SRCREV = "9acb1427ac2666ea5eef0c507016d17be4409c4c"
+# 7c818912f085 (4 Dec 2026) queues a binder node's next oneway transaction on the process, not on the
+# thread that freed the previous buffer, which may never read it (the hammerhead's lost IRadio responses).
+SRCREV = "7c818912f0857440443fda36739c2973d7a8d007"
 
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=sm-t520/3.4/lineage-18.1;protocol=https \
            file://luneos.cfg \

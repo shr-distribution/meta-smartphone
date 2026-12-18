@@ -1,0 +1,13 @@
+[Unit]
+Description=Lumia 950 modem file storage copies (first boot)
+After=local-fs.target
+Before=rmtfs.service modem-setup.service
+ConditionPathExists=!/var/lib/rmtfs/modem_fs1
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/talkman-modem-fs.sh
+
+[Install]
+WantedBy=multi-user.target

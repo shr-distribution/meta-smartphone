@@ -62,12 +62,19 @@ INITRAMFS_NAME ?= "initramfs-android-image-${MACHINE}.cpio.gz"
 # LZ4 *legacy* format.
 #
 # Why that is a real option and not a preference: the bootloader hands the
-# kernel the vendor_boot ramdisk and this one concatenated, and the kernel's
-# unpacker re-detects the compressor for each segment - so a gzip generic
-# ramdisk behind an lz4 vendor ramdisk is supposed to work. AOSP nonetheless
-# requires them to match ("a device that is GKI-compliant must use an
-# lz4-compressed vendor ramdisk", since the generic ramdisk is lz4), and on a
-# device where the whole stock chain is lz4 it is one fewer thing to be wrong.
+# kernel the vendor_boot ramdisk and this one concatenated. The kernel's
+# unpacker re-detects the compressor only where a segment ENDS cleanly, and
+# legacy LZ4 has no end marker: lib/decompress_unlz4.c reads on until it meets
+# zero bytes, the LZ4 magic (and carries on into the next LZ4 segment), or the
+# end. Straight after an lz4 vendor ramdisk it reads a gzip header as the length
+# of its next block, fails with "Decoding failed", and initramfs unpacking stops
+# there - with the vendor ramdisk, and its own /init, already unpacked. A gzip
+# ramdisk then works only if the bootloader happens to leave zero padding in
+# between. Seen on bluejay: the gzip kits boot with the Android 16 bootloader
+# (presumably padding - not verified); with the Android 12 one
+# (bluejay-1.1-8419703) Android's init ran instead of ours on every boot. AOSP requires them to match anyway
+# ("a device that is GKI-compliant must use an lz4-compressed vendor
+# ramdisk", since the generic ramdisk is lz4).
 #
 # It must be LEGACY lz4 (magic 02 21 4c 18), not the modern frame format
 # (04 22 4d 18): lib/decompress_unlz4.c only knows the legacy magic. `lz4 -l`

@@ -18,6 +18,15 @@ done
 name=$1
 [ -n "$name" ] || exit 1
 want=$(printf '%s' "$name" | tr - _)
+# The GKI kernel also runs this as CONFIG_MODPROBE_PATH, for every
+# request_module() - mostly aliases (fs-*, net-pf-*, crypto-*) that are no
+# module file at all. The loop below spends a few forks per modules.dep line
+# finding that out (~600 per call), and on bluejay the resulting fork storm made
+# probes outlast the deferred-probe timeout: exynos_mct then panicked without its
+# tick clock. So rule those names out first, with one tr and one grep. Both
+# sides are normalised to '_': vendor file names mix '-' and '_' within one
+# name (exynos-pd_el3). Found by the bluejay A16 port (achunt2143).
+tr - _ < "$dir/modules.dep" 2>/dev/null | grep -qF "/$want.ko:" || exit 1
 found=""
 while IFS= read -r line; do
     mod=${line%%:*}

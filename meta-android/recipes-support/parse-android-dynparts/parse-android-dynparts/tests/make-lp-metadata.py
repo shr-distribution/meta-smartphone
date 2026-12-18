@@ -33,9 +33,22 @@ def header(tables, descs):
     return body(hashlib.sha256(body(b"\0" * 32)).digest())
 
 def build(path, block_devices, partitions, groups=(("default", 0, 0),),
-          metadata_max_size=65536, logical_block_size=4096):
+          metadata_max_size=65536, logical_block_size=4096, more_slots=()):
     """block_devices: [(name, size_bytes, first_logical_sector)]
-       partitions:    [(name, group_index, attributes, [(num_sectors, source, target_data)])]"""
+       partitions:    [(name, group_index, attributes, [(num_sectors, source, target_data)])]
+       more_slots:    partitions for metadata slot 1, 2...; without them only
+                      slot 0 is written, though the geometry has room for two"""
+    metas = [metadata(block_devices, p, groups) for p in [partitions, *more_slots]]
+    img = bytearray(b"\0" * RESERVED)
+    g = geometry(metadata_max_size, max(2, len(metas)), logical_block_size)
+    img += g + b"\0" * (GEOMETRY_SIZE - len(g))          # primary geometry
+    img += g + b"\0" * (GEOMETRY_SIZE - len(g))          # backup geometry
+    for meta in metas:                                  # slot 0, 1, ...
+        img += meta + b"\0" * (metadata_max_size - len(meta))
+    open(path, "wb").write(bytes(img))
+    return len(img)
+
+def metadata(block_devices, partitions, groups):
     part_tbl, ext_tbl, grp_tbl, dev_tbl = b"", b"", b"", b""
     ext_index = 0
     for pname, gidx, attrs, extents in partitions:
@@ -60,14 +73,7 @@ def build(path, block_devices, partitions, groups=(("default", 0, 0),),
              (o3, len(groups), 48),
              (o4, len(block_devices), 64)]
 
-    img = bytearray(b"\0" * RESERVED)
-    g = geometry(metadata_max_size, 2, logical_block_size)
-    img += g + b"\0" * (GEOMETRY_SIZE - len(g))          # primary geometry
-    img += g + b"\0" * (GEOMETRY_SIZE - len(g))          # backup geometry
-    meta = header(tables, descs) + tables
-    img += meta + b"\0" * (metadata_max_size - len(meta))  # slot 0
-    open(path, "wb").write(bytes(img))
-    return len(img)
+    return header(tables, descs) + tables
 
 if __name__ == "__main__":
     which = sys.argv[1]
@@ -113,10 +119,23 @@ if __name__ == "__main__":
                       ("system_a", 0, 1, [(131072, 0, 2048)]),
                       ("vendor_a", 0, 1, [(65536, 1, 2048)]),
                   ])
+    elif which == "ab-updated":
+        # Virtual A/B after an update from slot a to slot b, the Pixel 7 shape
+        # (cp2a.260705.006): each slot's copy of the metadata places vendor_b
+        # differently. Slot 1's copy, written by the update, has it where it
+        # is now; slot 0's still has it where it was before.
+        common = [("system_a", 0, 1, [(1024 * 1024, 0, 2048)]),
+                  ("vendor_a", 0, 1, [(512 * 1024, 0, 1050624)])]
+        n = build(out,
+                  block_devices=[("super", 4 * 1024 * MB, 2048)],
+                  partitions=common + [
+                      ("vendor_b", 0, 1, [(512 * 1024, 0, 1574912)])],
+                  more_slots=[common + [
+                      ("vendor_b", 0, 1, [(512 * 1024, 0, 2099200)])]])
     elif which == "badtype":
         n = build(out,
                   block_devices=[("super", 4 * 1024 * MB, 2048)],
                   partitions=[("system_a", 0, 1, [(1024 * 1024, 0, 2048, 99)])])
     else:
-        sys.exit("usage: mklp.py normal|retrofit|retrofit-small|retrofit-small-bare|badtype OUT")
+        sys.exit("usage: mklp.py normal|retrofit|retrofit-small|retrofit-small-bare|ab-updated|badtype OUT")
     print(f"wrote {out} ({n} bytes)")

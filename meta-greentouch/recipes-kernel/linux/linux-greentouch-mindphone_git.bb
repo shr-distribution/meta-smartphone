@@ -68,7 +68,11 @@ do_configure:prepend() {
 # the first open of /dev/fm. MediaTek's GPL source (Motorola android-11
 # release) now builds as kernel-module-fmradio-drv, which mtk-load-modules.sh
 # prefers over the vendor copy.
-SRCREV = "b4562028af68a571567ede77e545a466ccb5e274"
+# "gslX680: double tap to wake through the firmware's doze state" - with
+# /sys/module/mtk_gslX680/parameters/wake_gesture at 1 the touch controller
+# dozes at display off instead of sitting in reset, and its own double tap
+# detection is reported as KEY_WAKEUP.
+SRCREV = "c2e646e264784588926357a91d44fec22ce3f8ee"
 
 KV = "4.14.186"
 PV = "${KV}+git"

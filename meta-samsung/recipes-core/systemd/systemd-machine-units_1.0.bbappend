@@ -110,21 +110,28 @@ SYSTEMD_SERVICE:${PN}:append:a3-2015-halium = " a3-prima-wlan.service"
 
 # SM-T113 (goyavewifi): the round-45 runtime workarounds that belong in the image (report of 29 Nov 2026).
 # 70-goyavewifi.rules gives WAM write access to /dev/ion; goyavewifi-bt-unblock.service unblocks the
-# Bluetooth power switch before bluebinder starts. See the two files.
+# Bluetooth power switch before bluebinder starts; goyavewifi-display-power powers the panel down on display off
+# and undoes the kernel's early suspend on display on. See the files.
 S:goyavewifi = "${UNPACKDIR}"
 
 SRC_URI:append:goyavewifi = " \
     file://70-goyavewifi.rules \
     file://goyavewifi-bt-unblock.service \
+    file://goyavewifi-display-power.service \
+    file://goyavewifi-display-power.sh \
 "
 
 do_install:append:goyavewifi() {
     install -d ${D}${systemd_unitdir}/system
     install -m 0644 ${UNPACKDIR}/goyavewifi-bt-unblock.service ${D}${systemd_unitdir}/system
+    install -m 0644 ${UNPACKDIR}/goyavewifi-display-power.service ${D}${systemd_unitdir}/system
+
+    install -d ${D}${bindir}
+    install -m 0755 ${UNPACKDIR}/goyavewifi-display-power.sh ${D}${bindir}
 
     install -d ${D}${nonarch_base_libdir}/udev/rules.d
     install -m 0644 ${UNPACKDIR}/70-goyavewifi.rules ${D}${nonarch_base_libdir}/udev/rules.d/
 }
 
 FILES:${PN}:append:goyavewifi = " ${nonarch_base_libdir}/udev/rules.d/70-goyavewifi.rules"
-SYSTEMD_SERVICE:${PN}:append:goyavewifi = " goyavewifi-bt-unblock.service"
+SYSTEMD_SERVICE:${PN}:append:goyavewifi = " goyavewifi-bt-unblock.service goyavewifi-display-power.service"

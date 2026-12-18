@@ -36,8 +36,10 @@ LICENSE = "CLOSED"
 # unpack=0 matters: the fetcher gunzips a .gz by default, and what has to reach
 # the boot image is the compressed cpio exactly as published - the sha256 above
 # is of the .gz, and android_bootimg_v2() writes the ramdisk section verbatim.
+# (do_compile appends our own small archive after it; see there.)
 SRC_URI = "\
     https://gitlab.com/ubports/porting/community-ports/android12/furiphone-flx1/furiphone-krypton/-/raw/${UBPORTS_SRCREV}/initramfs-furios-bootman-aarch64.cpio.gz;downloadfilename=initramfs-furios-bootman-aarch64-${UBPORTS_SRCREV}.cpio.gz;unpack=0 \
+    file://luneos-data \
 "
 UBPORTS_SRCREV = "ca191aa651d9a88b2edfeb18335a929840d3ec02"
 SRC_URI[sha256sum] = "a87a76e34268d5d5fb61f10b680b14ef715b675db96aa485cd87227b61334f88"
@@ -58,12 +60,41 @@ inherit deploy nopackages
 FURIOS_INITRAMFS_NAME ?= "initramfs-furios-bootman-${MACHINE}.cpio.gz"
 
 do_configure[noexec] = "1"
-do_compile[noexec] = "1"
+
+# OUR ADDITION: the read-only rootfs's data volume.
+#
+# FuriOS' initramfs leaves /var, /home and /userdata on the root volume, which
+# a read-only LuneOS root cannot live with (see the header of luneos-data). The
+# prebuilt archive is not changed. A second gzipped cpio is appended to it
+# instead; the kernel unpacks concatenated archives in order, and a later entry
+# replaces an earlier one at the same path. That second archive holds
+# scripts/local-bottom/luneos-data and an ORDER file that is FuriOS' own, read
+# out of the prebuilt archive at build time, with one line added to run it.
+FURIOS_PREBUILT = "${UNPACKDIR}/initramfs-furios-bootman-aarch64-${UBPORTS_SRCREV}.cpio.gz"
+
+do_compile() {
+    rm -rf ${B}/prebuilt ${B}/overlay
+    mkdir -p ${B}/prebuilt ${B}/overlay/scripts/local-bottom
+    cd ${B}/prebuilt
+    zcat ${FURIOS_PREBUILT} | cpio -id --quiet scripts/local-bottom/ORDER
+    [ -s scripts/local-bottom/ORDER ] || bbfatal "no scripts/local-bottom/ORDER in the FuriOS initramfs"
+
+    install -m 0755 ${UNPACKDIR}/luneos-data ${B}/overlay/scripts/local-bottom/luneos-data
+    cp scripts/local-bottom/ORDER ${B}/overlay/scripts/local-bottom/ORDER
+    printf '%s\n' '/scripts/local-bottom/luneos-data "$@"' \
+        '[ -e /conf/param.conf ] && . /conf/param.conf' \
+        >> ${B}/overlay/scripts/local-bottom/ORDER
+
+    # Files only: the directories exist in the first archive, and an entry for
+    # them here would reset their modes.
+    cd ${B}/overlay
+    printf '%s\n' scripts/local-bottom/ORDER scripts/local-bottom/luneos-data |
+        cpio -o -H newc -R 0:0 --reproducible --quiet | gzip -9 -n > ${B}/luneos-overlay.cpio.gz
+    cat ${FURIOS_PREBUILT} ${B}/luneos-overlay.cpio.gz > ${B}/${FURIOS_INITRAMFS_NAME}
+}
 
 do_deploy() {
     install -d ${DEPLOYDIR}
-    install -m 0644 \
-        ${UNPACKDIR}/initramfs-furios-bootman-aarch64-${UBPORTS_SRCREV}.cpio.gz \
-        ${DEPLOYDIR}/${FURIOS_INITRAMFS_NAME}
+    install -m 0644 ${B}/${FURIOS_INITRAMFS_NAME} ${DEPLOYDIR}/${FURIOS_INITRAMFS_NAME}
 }
 addtask deploy before do_build after do_compile

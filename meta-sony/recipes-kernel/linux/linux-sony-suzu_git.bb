@@ -29,6 +29,7 @@ SRC_URI = "git://github.com/Chippa-a/android_kernel_sony_msm8956.git;branch=line
            file://0010-ASoC-msm-pcm-routing-v2-fix-the-warnings-GCC-15-turn.patch \
            file://0011-msm-fix-three-bugs-that-GCC-15-warns-about.patch \
            file://0012-treewide-give-parameterless-functions-a-void-prototy.patch \
+           file://0013-msm-camera-isp-VFE40-UB-size-for-msm8956-msm8976.patch \
            file://luneos.cfg \
 "
 SRCREV = "402cadb6172e5542c518d1b14fece0a2a281af33"

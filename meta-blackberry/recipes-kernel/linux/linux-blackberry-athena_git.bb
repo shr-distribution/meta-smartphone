@@ -97,6 +97,20 @@ do_configure:prepend() {
     cat ${S}/arch/arm64/configs/athena-perf_defconfig ${UNPACKDIR}/luneos.cfg > ${WORKDIR}/defconfig
 }
 
+# The initramfs debug shell (init.sh stops in its adbd shell when /proc/cmdline
+# has enable_adb). Built into CONFIG_CMDLINE, as on sargo and suzu, so a debug
+# image needs no boot header edit. For a `fastboot boot` test image:
+#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
+#   MACHINE=athena bitbake -R $CONF linux-blackberry-athena
+# (meta-android's layer.conf turns INITRAMFS_DEBUG_SHELL on with it, which the
+# shell needs.) Without this the variable was silently ignored here.
+LUNEOS_ENABLE_ADB ??= "0"
+do_configure:append() {
+    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+        halium_kernel_add_cmdline "enable_adb"
+    fi
+}
+
 # Three files kbuild generates into ${B} record the absolute path of the tool
 # or input they were made from, in a banner comment:
 #

@@ -3,16 +3,24 @@
 # 29 Nov 2026). The tester's workaround was "rfkill unblock bluetooth" followed by a bluebinder restart;
 # done here before bluebinder starts, so no restart is needed. Settings' Bluetooth switch powers the
 # adapter through BlueZ, not through this switch.
+#
+# Writing 0 to each switch's sysfs "soft" was not enough: bcm-bt-rfkill and hci0 were both blocked at boot
+# again (round-47 report, 5 Dec 2026). systemd-rfkill saves every switch's state at shutdown and restores
+# it when the switch appears, so a blocked state, once saved, came back on every boot, for hci0 after this
+# unit had run (bluebinder creates hci0 later). So drop systemd's saved Bluetooth states first, then
+# unblock the whole type, which also sets the kernel's state for switches registered later
+# (net/rfkill/core.c, rfkill_sync_work).
 [Unit]
 Description=Unblock the SM-T113 Bluetooth power switch before bluebinder starts
 DefaultDependencies=no
-After=systemd-rfkill.service
+After=systemd-rfkill.service local-fs.target
 Before=bluebinder.service bluetooth.service
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'for r in /sys/class/rfkill/rfkill*; do [ "$(cat $r/type)" = bluetooth ] && echo 0 > $r/soft; done; exit 0'
+ExecStart=/bin/sh -c 'rm -f /var/lib/systemd/rfkill/*:bluetooth /var/lib/systemd/rfkill/bluetooth'
+ExecStart=/usr/sbin/rfkill unblock bluetooth
 
 [Install]
 WantedBy=multi-user.target

@@ -1,0 +1,6 @@
+[Unit]
+Description=Factory Bluetooth address
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/talkman-macs.sh bt

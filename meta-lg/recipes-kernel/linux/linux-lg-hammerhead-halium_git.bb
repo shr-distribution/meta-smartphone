@@ -37,7 +37,9 @@ S = "${UNPACKDIR}/${BP}"
 #    that stops udev opening loop devices avoids it.
 #  - msm_cpp: do not panic when its firmware is missing.
 #  - ASoC DPCM: clear a dangling FE runtime pointer in the open path, the best-fitting
-#    explanation for the snd_pcm_drop panic (not yet shown on hardware to cure it).
+#    explanation for the snd_pcm_drop panic. It does not cure it: with it, the panic still hit
+#    one boot of four on 4 Dec 2026, in an snd-ctl process that com.webos.service.pdm's udev
+#    rule ran on every PCM node. That rule now runs it on control devices only.
 #  - ASoC DPCM: do not connect a BE that has no stream in the requested direction. Recording
 #    video opened a capture PCM whose path reached such a BE, and soc_pcm_open() dereferenced its
 #    NULL private_data (panic in qml-runner, last_kmsg saved). Not yet run on the device.
@@ -48,6 +50,14 @@ S = "${UNPACKDIR}/${BP}"
 #    one when a bus message races a metadata stream off; once the stream was recreated, buf_done
 #    for that index hit the stale entry (a freed vb2 buffer) and never delivered the real one, so
 #    a capture request lost its metadata and camera_service put the camera in an error state.
+#  - binder: on BC_FREE_BUFFER, queue a node's next oneway transaction on the process, not on
+#    the freeing thread. ofono frees from its main loop, so IRadio responses got stuck there
+#    and ofono saw no SIM or stayed "searching" on every boot checked; six boots with it
+#    registered on LTE.
+#  - qcrypto: keep a hash's state in its request, not in the tfm that every packet of an IPsec SA
+#    shares, and feed the engine a burst for a zero length hash. VoWiFi (ESP in an ESP tunnel)
+#    lost SHA operations and stalled calls; a test of concurrent AF_ALG hashes on one tfm got
+#    wrong digests and stuck requests before, none in 1.6 million checked results after.
 KERNEL_HAS_RENAMEAT2 = "1"
 # The 64-bit time clock calls (see halium-kernel-3.4.inc).
 KERNEL_ADD_CLOCK_TIME64 = "1"
@@ -57,7 +67,21 @@ do_configure:prepend() {
     cp -v -f ${S}/arch/arm/configs/lineageos_hammerhead_defconfig ${WORKDIR}/defconfig
 }
 
-SRCREV = "8ec5014fa92be0d81dd256cf2ec639e42e16d96b"
+# /dev/diag, for luneos-volte-qti: it keeps the LTE feature group indicators VoLTE needs in the
+# modem's EFS, which only diag reaches. DIAG_CHAR alone does not build on this tree (diagfwd.c
+# then has no diagfwd_connect(), which DIAG_OVER_USB provides); nothing turns on the USB diag
+# function, so the gadget is unchanged.
+do_configure:append() {
+    halium_kernel_conf DIAG_CHAR y
+    halium_kernel_conf DIAG_OVER_USB y
+    oe_runmake_call olddefconfig || oe_runmake oldnoconfig
+}
+
+# "hammerhead: double tap to wake, counted by the kernel" - with
+# /sys/android_touch/doubletap2wake at 1 the touch controller and the panel it
+# is part of stay awake at display off, and a double tap is reported as
+# KEY_WAKEUP from the touchscreen's input device.
+SRCREV = "8e315051035fc953908e0c282026ef071215179b"
 
 LINUX_VERSION = "3.4.0"
 PV = "${LINUX_VERSION}+git"

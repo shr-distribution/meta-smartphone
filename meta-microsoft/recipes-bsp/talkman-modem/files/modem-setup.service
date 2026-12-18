@@ -1,0 +1,14 @@
+[Unit]
+Description=Lumia 950 modem bring-up (IPA, modem, SIM)
+Wants=talkman-modem-fs.service
+After=local-fs.target talkman-modem-fs.service systemd-udev-settle.service
+Before=ofono.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/modem-setup.sh
+TimeoutStartSec=180
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,20 @@
+[Unit]
+Description=Mount the shared vfat store and the webOS cryptofs FUSE over /media
+# The generic initramfs binds /media/internal and /media/cryptofs from the ext4
+# data volume. Swap in the vfat store (store/media) and the cryptofs FUSE over
+# its .palm app store before the LuneOS UI, MTP or the app installer open /media,
+# so apps and user files land on the store shared with the dual-booted webOS.
+After=local-fs.target
+Before=default-webos.target
+ConditionPathExists=/usr/lib/cryptofs-rt/usr/bin/mountcfs
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/luneos-cryptofs-mount
+# Release the FUSE and the vfat on stop/shutdown so the store unmounts cleanly
+# and the dual-booted webOS finds it consistent.
+ExecStop=-/bin/sh -c 'umount -l /media/cryptofs 2>/dev/null; umount -l /media/internal 2>/dev/null'
+
+[Install]
+WantedBy=multi-user.target

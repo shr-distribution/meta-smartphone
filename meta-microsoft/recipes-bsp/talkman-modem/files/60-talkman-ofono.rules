@@ -1,0 +1,2 @@
+# The IP accelerator's QMAP link belongs to the embedded modem (MSS remoteproc), whose QMI port oFono groups there
+SUBSYSTEM=="net", KERNEL=="rmnet_ipa0", ENV{OFONO_EMBEDDED_MODEM}="/sys/devices/platform/fc880000.remoteproc"

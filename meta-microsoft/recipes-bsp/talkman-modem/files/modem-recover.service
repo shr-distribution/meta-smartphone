@@ -1,0 +1,11 @@
+[Unit]
+Description=Lumia 950 modem set-up after a modem restart
+# Started by udev when the modem's AT port appears (61-talkman-modem-recover.rules). At boot that is modem-setup's own
+# start: wait for it, and the QMI channel it opened makes this a no-op.
+After=modem-setup.service
+ConditionPathExists=!/dev/wwan0qmi0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/modem-recover.sh
+TimeoutStartSec=180

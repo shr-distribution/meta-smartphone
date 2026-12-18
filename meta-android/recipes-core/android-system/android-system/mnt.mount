@@ -1,0 +1,26 @@
+[Unit]
+Description=Android mount points in memory (/mnt)
+# The container gets /mnt from the host by rbind (lxc-config), and both sides
+# fill it at every boot: mount-android.sh creates /mnt/vendor/* and mounts the
+# vendor's persist, nvdata and the like there, and the container's init and
+# vold make /mnt/user, /mnt/runtime, /mnt/pass_through, /mnt/sdcard and more.
+# None of it is data - only mount points and links that are made again on the
+# next boot - and on the rootfs it was the largest set of writes a running
+# device made (measured on q25, 2026-12-03: about 30 directories and links,
+# plus vendor init's chown/chmod of /mnt/vendor/cct). On a read-only rootfs
+# those fail, and vold cannot set up /storage at all on a first boot.
+#
+# Mounted before local-fs.target, so it is in place before android-system
+# runs mount-android.sh and before anything else looks under /mnt.
+DefaultDependencies=no
+Conflicts=umount.target
+Before=local-fs.target umount.target android-system.service
+
+[Mount]
+What=tmpfs
+Where=/mnt
+Type=tmpfs
+Options=mode=0755,nosuid,nodev
+
+[Install]
+WantedBy=local-fs.target

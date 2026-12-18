@@ -1,0 +1,59 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sat, 5 Dec 2026 19:30:00 +0100
+Subject: [PATCH] msm: camera: isp: VFE40 UB size for msm8956/msm8976
+
+The VFE40 write masters share a unified buffer (UB). This tree gives
+8x56/8x76 the generic size, 1144; Sony's Open Devices 4.9 kernel
+(sonyxperiadev/kernel, aosp/LA.UM.7.1.r1) sizes it 1656 on these SoCs.
+
+On the Xperia X (suzu) the front camera runs on one VFE, and with 1144
+VFE1 overflowed at stream start ("VFE1 pix0 overflow"). With 1656 that
+overflow is gone on the device. The front camera still fails after it
+(camif violation, then an IOMMU fault), so this is one fix, not the
+whole one. The back camera runs dual-VFE and is unaffected.
+
+Same change as Sony's: the size is picked by the machine compatible.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+diff --git a/drivers/media/platform/msm/camera_v2/isp/msm_isp40.c b/drivers/media/platform/msm/camera_v2/isp/msm_isp40.c
+index 1f4eb45e6..11310dbef 100644
+--- a/drivers/media/platform/msm/camera_v2/isp/msm_isp40.c
++++ b/drivers/media/platform/msm/camera_v2/isp/msm_isp40.c
+@@ -42,6 +42,7 @@
+ #define VFE40_EQUAL_SLICE_UB_8916 236
+ #define VFE40_TOTAL_WM_UB 1144 /* UB_SIZE - STATS SIZE */
+ #define VFE40_TOTAL_WM_UB_8916 2680
++#define VFE40_TOTAL_WM_UB_8976 1656
+ #define VFE40_WM_BASE(idx) (0x6C + 0x24 * idx)
+ #define VFE40_RDI_BASE(idx) (0x2E8 + 0x4 * idx)
+ #define VFE40_XBAR_BASE(idx) (0x58 + 0x4 * (idx / 2))
+@@ -105,15 +106,24 @@ static uint32_t msm_vfe40_ub_reg_offset(struct vfe_device *vfe_dev, int idx)
+ 
+ static uint32_t msm_vfe40_get_ub_size(struct vfe_device *vfe_dev)
+ {
++	uint32_t ub_size = VFE40_TOTAL_WM_UB;
++
+ 	if (vfe_dev->vfe_hw_version == VFE40_8916_VERSION ||
+ 		vfe_dev->vfe_hw_version == VFE40_8939_VERSION ||
+ 		vfe_dev->vfe_hw_version == VFE40_8937_VERSION ||
+ 		vfe_dev->vfe_hw_version == VFE40_8953_VERSION ||
+ 		vfe_dev->vfe_hw_version == VFE40_8917_VERSION) {
+-		vfe_dev->ub_info->wm_ub = VFE40_TOTAL_WM_UB_8916;
+-		return VFE40_TOTAL_WM_UB_8916;
++		ub_size = VFE40_TOTAL_WM_UB_8916;
+ 	}
+-	return VFE40_TOTAL_WM_UB;
++
++	/* Special handling for 8x56/8x76 */
++	if (of_machine_is_compatible("qcom,msm8956") ||
++	    of_machine_is_compatible("qcom,apq8056") ||
++	    of_machine_is_compatible("qcom,msm8976"))
++		ub_size = VFE40_TOTAL_WM_UB_8976;
++
++	vfe_dev->ub_info->wm_ub = ub_size;
++	return ub_size;
+ }
+ 
+ static void msm_vfe40_config_irq(struct vfe_device *vfe_dev,

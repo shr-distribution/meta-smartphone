@@ -1,0 +1,91 @@
+From a5c2b538782adc67bd588b91843bea651e29aefb Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sun, 6 Dec 2026 04:02:01 +0100
+Subject: [PATCH] Read the metadata copy of the slot that booted
+
+Each A/B slot has its own copy of the LP metadata, and after an update the
+two differ: the copy the update wrote places the partitions where they are
+now, the other still places the updated slot's partitions where they were
+before. main() always read slot 0's copy. Booting slot b, that maps
+vendor_b and the others onto extents that no longer hold them.
+
+Seen on a Pixel 7 (panther, Virtual A/B) updated to Android 17 and booting
+slot b: dynpart-vendor_b held no filesystem the kernel recognised, so
+/vendor stayed empty. Android's first-stage init reads the copy of the
+slot it boots (ReadMetadata(super, SlotNumberForSlotSuffix(suffix))).
+
+Add --slot=<suffix>, which may come anywhere on the command line, to read
+that slot's copy. Without it nothing changes: slot 0's copy, as before.
+A layout with no copy for the slot asked for (no A/B) falls back to the
+first one with a message, and a suffix other than a or b is refused.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ main.cpp | 41 +++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 39 insertions(+), 2 deletions(-)
+
+diff --git a/main.cpp b/main.cpp
+index 9448d08..51f9c9a 100644
+--- a/main.cpp
++++ b/main.cpp
+@@ -35,9 +35,25 @@ void SplitDeviceHint(const std::string& path, std::string* dir,
+ }  // namespace
+ 
+ int main(int argc, char* argv[]) {
++  // --slot=<suffix> picks the metadata slot to read; it may come anywhere.
++  std::string slot_option;
++  std::vector<char*> args;
++  for (int i = 0; i < argc; i++) {
++    const std::string_view arg = argv[i];
++    if (i > 0 && arg.substr(0, 7) == "--slot=")
++      slot_option = std::string(arg.substr(7));
++    else
++      args.push_back(argv[i]);
++  }
++  argc = static_cast<int>(args.size());
++  argv = args.data();
++
+   if (argc < 2) {
+     cerr << "Usage: dmsetup create --concise \"$(" << argv[0]
+-         << " device [name=path ...])\"" << endl;
++         << " [--slot=_a|_b] device [name=path ...])\"" << endl;
++    cerr << "  --slot     the A/B slot booted, whose copy of the metadata is"
++         << " read (default:" << endl;
++    cerr << "             the first copy, slot a's)." << endl;
+     cerr << "  device     block device holding the LP metadata. On a normal"
+          << " layout that is the" << endl;
+     cerr << "             super partition; with retrofit dynamic partitions"
+@@ -67,7 +83,28 @@ int main(int argc, char* argv[]) {
+     overrides[arg.substr(0, eq)] = arg.substr(eq + 1);
+   }
+ 
+-  auto metadata = ReadMetadata(argv[1], 0);
++  // Each A/B slot has its own copy of the metadata, and after an update they
++  // differ: the one the update wrote describes the partitions as they are now,
++  // the other where they were before it. Android's first-stage init reads the
++  // copy of the slot it boots; reading slot a's while booting slot b maps
++  // vendor_b onto extents that no longer hold it. A layout with fewer copies
++  // than the slot asks for (no A/B) has only the first.
++  uint32_t slot_number = 0;
++  if (!slot_option.empty()) {
++    if (slot_option != "_a" && slot_option != "a" && slot_option != "_b" &&
++        slot_option != "b") {
++      cerr << "Unknown slot \"" << slot_option << "\", expected _a or _b"
++           << endl;
++      return 1;
++    }
++    slot_number = SlotNumberForSlotSuffix(slot_option);
++  }
++  auto metadata = ReadMetadata(argv[1], slot_number);
++  if (!metadata && slot_number != 0) {
++    cerr << "No metadata for slot " << slot_option << " in \"" << argv[1]
++         << "\", reading the first copy" << endl;
++    metadata = ReadMetadata(argv[1], 0);
++  }
+   if (!metadata) {
+     cerr << "Failed to parse metadata from \"" << argv[1] << "\"" << endl;
+     return 1;
+-- 
+2.53.0
+

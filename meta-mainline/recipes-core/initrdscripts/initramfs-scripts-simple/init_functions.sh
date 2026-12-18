@@ -44,8 +44,11 @@ mount_proc_sys_dev_configfs() {
 	mount -t proc -o nodev,noexec,nosuid proc $1/proc
 	mount -t sysfs -o nodev,noexec,nosuid sysfs $1/sys
 	
-	mkdir -p $1/config
-	mount -t configfs -o nodev,noexec,nosuid configfs $1/config
+	# The initramfs's own USB gadget lives here. Under a read-only rootfs that
+	# does not ship /config there is nothing to mount it on, and nothing there
+	# needs it: luneos-usb-gadget uses /sys/kernel/config.
+	mkdir -p $1/config 2>/dev/null &&
+		mount -t configfs -o nodev,noexec,nosuid configfs $1/config
 }
 
 # $1: root directory for mounts
@@ -113,7 +116,9 @@ stop_telnetd() {
 
 resize_rootfs_if_needed() {
 
-	# See if the filesystem on the rootfs partition needs resizing (usually on first boot).
+	# See if the filesystem on the given partition needs resizing (usually on first boot):
+	# the rootfs on the old one-partition layout, the data partition on the new one.
+	# The partition is grown to the end of the disk, so it has to be the last one.
 	# If the difference between the partition size and the filesystem size is above a small
 	# threshold, assume it needs resizing to fill the partition.
 	path=$(readlink -f $1)
@@ -164,7 +169,10 @@ mount_root_partition() {
 
 	# when booting with systemd-boot, it if possible to know from which partition the EFI binary was used.
 	# if available, use that to better guess where the rootfs partition should be
-	if grep -q efivarfs /proc/filesystems; then
+	# Only when booted through EFI: a kernel with efivarfs that was not (the
+	# emulator's BIOS boot) has no such variable, and on an empty name the
+	# ${efi_mmcblk::-2} below is an expansion error, which ends init.
+	if grep -q efivarfs /proc/filesystems && [ -d /sys/firmware/efi ]; then
 		mount -t efivarfs efivarfs /sys/firmware/efi/efivars
 		efi_partition=$(cat /sys/firmware/efi/efivars/LoaderDevicePartUUID-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f | tr -d '\x0-\x20' | tr A-Z a-z)
 		umount /sys/firmware/efi/efivars
@@ -173,7 +181,7 @@ mount_root_partition() {
 		# busybox's blkid doesn't output PARTUUID information
 		efi_mmcblk=$(/sbin/blkid.util-linux -c /dev/null -t "PARTUUID=$efi_partition" -o device)
 		info "Booting from: $efi_mmcblk (PARTUUID=$efi_partition)"
-		if [ -b ${efi_mmcblk::-2} ]; then
+		if [ -n "$efi_mmcblk" ] && [ -b "${efi_mmcblk::-2}" ]; then
 			info "Detected boot from $efi_mmcblk, using same MMC for rootfs !"
 			partname_detected=$(blkid -t LABEL=$partname -o device | grep ${efi_mmcblk::-2})
 			if [ -n "$partname_detected" ] ; then
@@ -187,13 +195,181 @@ mount_root_partition() {
     if [ -n "$part" ]; then
 		rootfs_path=$(readlink -f $part)
     fi
+	# By filesystem label as well: the wks files label the rootfs
+	# "luneos-rootfs", and nothing in this initramfs names device nodes after
+	# labels.
+	if [ -z "$rootfs_path" ]; then
+		rootfs_path=$(/sbin/blkid.util-linux -c /dev/null -t LABEL=luneos-rootfs -o device 2>/dev/null | head -n 1)
+	fi
 
-	info "Eventually resize $rootfs_path to fill the available space..."
-	resize_rootfs_if_needed $rootfs_path
+	# A disk laid out with a data partition (labelled luneos-data, after the
+	# rootfs) keeps everything that changes there - /var, /home, the user's
+	# files, apps - and the rootfs is mounted read-only. On the older layout
+	# with only a rootfs partition, everything stays on a writable rootfs.
+	datapart=$(find_data_partition "$rootfs_path")
+
+	if [ -n "$datapart" ]; then
+		info "Data partition $datapart: eventually resize it to fill the available space..."
+		resize_rootfs_if_needed $datapart
+	else
+		info "Eventually resize $rootfs_path to fill the available space..."
+		resize_rootfs_if_needed $rootfs_path
+	fi
 
 	mkdir -p $rfs
-	mount -t ext4 -o rw,noatime,nodiratime $rootfs_path $rfs
+	if [ -n "$datapart" ]; then
+		mount -t ext4 -o ro,noatime,nodiratime $rootfs_path $rfs
+	else
+		mount -t ext4 -o rw,noatime,nodiratime $rootfs_path $rfs
+	fi
 	[ $? -eq 0 ] || fail "Failed to mount rootfs partition $rootfs_path,$partname,$part on $rfs"
+
+	if [ -n "$datapart" ]; then
+		if ! setup_data_partition "$datapart" "$rfs"; then
+			info "WARNING: data partition not usable, keeping everything on a writable rootfs"
+			mount -o remount,rw $rfs
+		elif [ -e $rfs/.writable_image ]; then
+			# The escape hatch Halium has as well: an image built without
+			# read-only-rootfs ships it.
+			info "/.writable_image: rootfs read-write"
+			mount -o remount,rw $rfs
+		fi
+	fi
+}
+
+# $1: the rootfs partition's device
+# Prints the device of the partition labelled luneos-data on the same disk.
+find_data_partition() {
+	[ -n "$1" ] || return 1
+	# /dev/mmcblk1p2 -> /dev/mmcblk1p, /dev/sda2 -> /dev/sda: the disk's partitions
+	disk=$(echo "$1" | sed -E 's/[0-9]+$//')
+	for dev in $(/sbin/blkid.util-linux -c /dev/null -t LABEL=luneos-data -o device 2>/dev/null); do
+		case "$dev" in
+		"$disk"*) echo "$dev"; return 0 ;;
+		esac
+	done
+	return 1
+}
+
+# $1: the data partition's device, $2: where the rootfs is mounted
+#
+# The same layout as on Halium, where the data directory is
+# /userdata/luneos-data: var, home, userdata (/media/internal, with .cryptofs in
+# it for /media/cryptofs), developer (/media/developer), persist (/persist,
+# where the rootfs has it) and machine-id. Filled from the rootfs on the first
+# boot, bound over it on every boot.
+setup_data_partition() {
+	datapart=$1
+	rfs=$2
+
+	if [ ! -d $rfs/userdata ]; then
+		info "WARNING: the rootfs has no /userdata to mount $datapart on"
+		return 1
+	fi
+	# The data partition keeps exec: apps are installed in /media/cryptofs.
+	mount -t ext4 -o rw,noatime,nodiratime,nosuid,nodev $datapart $rfs/userdata || return 1
+	datadir=$rfs/userdata/luneos-data
+	mkdir -p $datadir || return 1
+
+	if [ ! -e $datadir/.firstboot_done ] ; then
+		info "First boot on $datapart: copying /var, /home and the user's files to it"
+		for dir in var home ; do
+			rm -rf "${datadir:?}/$dir"
+			mkdir -p $datadir/$dir
+			cp -a $rfs/$dir/. $datadir/$dir/ ||
+				info "WARNING: could not copy the rootfs's /$dir"
+		done
+		rm -rf "${datadir:?}/userdata"
+		mkdir -p $datadir/userdata/.cryptofs
+		cp -a $rfs/media/internal/. $datadir/userdata/ ||
+			info "WARNING: could not copy the rootfs's /media/internal"
+		# Preware's opkg feed configs are put in /media/cryptofs at build time.
+		cp -a $rfs/media/cryptofs/. $datadir/userdata/.cryptofs/ ||
+			info "WARNING: could not copy the rootfs's /media/cryptofs"
+		touch $datadir/.firstboot_done
+	fi
+
+	# Neither holds setuid programs or device nodes, and /media/internal (the
+	# user's files) is not run from either. A bind takes the source mount's
+	# flags, so the options are a second, remount step, in the two-argument
+	# form that busybox mount does not look up in /proc/mounts or fstab.
+	for dir in var home ; do
+		mount -o bind,rw $datadir/$dir $rfs/$dir
+		mount -o remount,bind,rw,nosuid,nodev $datadir/$dir $rfs/$dir ||
+			info "WARNING: /$dir stays without nosuid,nodev"
+	done
+	mount -o bind,rw $datadir/userdata $rfs/media/internal
+	mount -o remount,bind,rw,nosuid,nodev,noexec $datadir/userdata $rfs/media/internal ||
+		info "WARNING: /media/internal stays without nosuid,nodev,noexec"
+	mount -o bind,rw $datadir/userdata/.cryptofs $rfs/media/cryptofs
+	mount -o remount,bind,rw,nosuid,nodev $datadir/userdata/.cryptofs $rfs/media/cryptofs ||
+		info "WARNING: /media/cryptofs stays without nosuid,nodev"
+	# Developer-mode installs and pmlogdaemon's devlog. Made on whichever boot
+	# first finds it missing, seeded with what the rootfs had there.
+	if [ -d $rfs/media/developer ]; then
+		if [ ! -d $datadir/developer ]; then
+			mkdir -p $datadir/developer
+			cp -a $rfs/media/developer/. $datadir/developer/ ||
+				info "WARNING: could not copy the rootfs's /media/developer"
+		fi
+		mount -o bind,rw $datadir/developer $rfs/media/developer
+		mount -o remount,bind,rw,nosuid,nodev $datadir/developer $rfs/media/developer ||
+			info "WARNING: /media/developer stays without nosuid,nodev"
+	fi
+	# Per-device records the machine's own scripts keep (the PineTab2's WLAN
+	# MAC and BT address); a Halium device has a /persist partition for this.
+	# Only where the rootfs has the mount point, data only.
+	if [ -d $rfs/persist ]; then
+		mkdir -p $datadir/persist
+		mount -o bind,rw $datadir/persist $rfs/persist
+		mount -o remount,bind,rw,nosuid,nodev,noexec $datadir/persist $rfs/persist ||
+			info "WARNING: /persist stays without nosuid,nodev,noexec"
+	fi
+
+	setup_machine_id $datadir $rfs
+	return 0
+}
+
+# $1: the data directory, $2: where the rootfs is mounted
+#
+# On a read-only rootfs systemd finds /etc/machine-id empty, makes up an ID for
+# this boot only, and skips systemd-machine-id-commit.service
+# (ConditionPathIsReadWrite=/etc): a new ID, a new journal and a new USB serial
+# at every boot. So keep it on the data partition and bind it over
+# /etc/machine-id before systemd starts, as the Halium initramfs does. The first
+# time, an ID the rootfs already holds is carried over.
+setup_machine_id() {
+	store=$1/machine-id
+	etcid=$2/etc/machine-id
+
+	if ! machine_id_valid "$store"; then
+		if machine_id_valid "$etcid"; then
+			cp "$etcid" "$store.tmp"
+			info "machine-id: kept the rootfs's own"
+		else
+			# A random (version 4) UUID without the dashes, as systemd makes it.
+			tr -d '-' < /proc/sys/kernel/random/uuid > "$store.tmp"
+			info "machine-id: made a new one"
+		fi
+		if machine_id_valid "$store.tmp" && chmod 0444 "$store.tmp" && mv -f "$store.tmp" "$store"; then
+			:
+		else
+			rm -f "$store.tmp"
+			info "WARNING: could not store a machine-id"
+			return 0
+		fi
+	fi
+
+	# Bound only over a plain file: a rootfs without one (or with a link
+	# there) is left to systemd.
+	if [ -f "$etcid" ] && [ ! -L "$etcid" ]; then
+		mount -o bind "$store" "$etcid" ||
+			info "WARNING: could not bind $store over /etc/machine-id"
+	fi
+}
+
+machine_id_valid() {
+	grep -qxE '[0-9a-f]{32}' "$1" 2>/dev/null && ! grep -qx '0\{32\}' "$1"
 }
 
 setup_usb_network_configfs() {
@@ -305,6 +481,13 @@ setup_usb_network() {
 	USB_NET="$NET"
 
 	for INTERFACE in usb0 rndis0 eth0 usb1; do
+		# Only a USB gadget's interface: an eth0 that is a real network card
+		# (the emulator's) would get this address and, worse, a DHCP server
+		# answering on whatever network it is attached to.
+		case "$(readlink -f /sys/class/net/$INTERFACE 2>/dev/null)" in
+		*/gadget*) ;;
+		*) continue ;;
+		esac
 		# try to setup interface. If it fails, try the next one.
 		ip address add "$IP" dev $INTERFACE || continue
 		# It succeeded, now bring it up and exit

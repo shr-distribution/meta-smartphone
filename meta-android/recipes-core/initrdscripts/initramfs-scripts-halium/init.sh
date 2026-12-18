@@ -11,10 +11,10 @@
 . /halium-boot.sh
 
 # This sets up the USB with whatever USB_FUNCTIONS are set to via configfs.
-# "rndis" and "ecm" are both attempted and either may be absent from the
-# kernel: stock GKI (bluejay/panther) ships CONFIG_USB_CONFIGFS_ECM=y but no
-# RNDIS, MTK vendor kernels (mindphone) the reverse. Whichever function the
-# kernel supports is the one the debug network comes up on.
+# Stock GKI (bluejay/panther) ships CONFIG_USB_CONFIGFS_ECM=y but no RNDIS,
+# MTK vendor kernels (mindphone) the reverse. "rndis" falls back to ECM when the
+# kernel has no RNDIS, and adb is added whenever adbd-initramfs is present, so
+# the default reaches both kinds of kernel without a per-machine setting.
 # Keep this MINIMAL. Measured on the MP01: with "adb rndis ecm acm" the
 # controller registers and then disappears - /sys/class/udc holds musb-hdrc
 # before usb_setup_configfs() and nothing after it, so the bind fails with
@@ -62,19 +62,41 @@ usb_setup_configfs() {
         # at best useless and at worst fatal - see the USB_FUNCTIONS comment.
         [ -d /sys/module/rndis_bam ] && mkdir $GADGET_DIR/g1/functions/rndis_bam.rndis 2>/dev/null
     fi
-    echo $USB_FUNCTIONS | grep -q "ecm" && mkdir $GADGET_DIR/g1/functions/ecm.usb0 2>/dev/null
+    # No RNDIS in this kernel (stock GKI: panther, bluejay, every init_boot
+    # device): the debug network has to be ECM, or there is none at all and
+    # telnet never comes up. Until this, each such machine had to put "ecm" in
+    # its own USB_FUNCTIONS (lagos did; panther and bluejay never did).
+    if echo $USB_FUNCTIONS | grep -q "ecm" || \
+       { echo $USB_FUNCTIONS | grep -q "rndis" && [ ! -d $GADGET_DIR/g1/functions/rndis.usb0 ]; }; then
+        mkdir $GADGET_DIR/g1/functions/ecm.usb0 2>/dev/null
+    fi
+    # Neither RNDIS nor ECM (sunfish's msm-4.14 offers only NCM among the
+    # network functions): NCM, or again there is no debug network at all and
+    # the shell is reachable over adb only. Linux, macOS and Windows 10+ all
+    # drive it without extra drivers.
+    if echo $USB_FUNCTIONS | grep -q "ncm" || \
+       { echo $USB_FUNCTIONS | grep -qE "rndis|ecm" && \
+         [ ! -d $GADGET_DIR/g1/functions/rndis.usb0 ] && \
+         [ ! -d $GADGET_DIR/g1/functions/ecm.usb0 ]; }; then
+        mkdir $GADGET_DIR/g1/functions/ncm.usb0 2>/dev/null
+    fi
     # acm gives a USB serial console on the host (/dev/ttyACM0) with no
     # networking at all; present in stock GKI and the MTK 4.14 kernel
     echo $USB_FUNCTIONS | grep -q "acm" && mkdir $GADGET_DIR/g1/functions/acm.usb0 2>/dev/null
     # fixed MACs for the network functions (see DEBUG_MAC_* above)
-    for f in rndis.usb0 ecm.usb0; do
+    for f in rndis.usb0 ecm.usb0 ncm.usb0; do
         if [ -d $GADGET_DIR/g1/functions/$f ]; then
             write $GADGET_DIR/g1/functions/$f/host_addr "$DEBUG_MAC_HOST" 2>/dev/null
             write $GADGET_DIR/g1/functions/$f/dev_addr  "$DEBUG_MAC_DEV"  2>/dev/null
         fi
     done
     echo $USB_FUNCTIONS | grep -q "mass_storage" && mkdir $GADGET_DIR/g1/functions/storage.0
-    echo $USB_FUNCTIONS | grep -q "adb" && mkdir $GADGET_DIR/g1/functions/ffs.adb
+    # adb whenever this initramfs has an adbd for it: adbd-initramfs is only
+    # built in where it fits (ANDROID_INITRAMFS_DEBUG_ADBD), and without the
+    # ffs.adb function it starts but no host can ever reach it.
+    if echo $USB_FUNCTIONS | grep -q "adb" || [ -x /usr/bin/adbd-initramfs ]; then
+        mkdir $GADGET_DIR/g1/functions/ffs.adb
+    fi
 
     mkdir $GADGET_DIR/g1/configs/c.1
     mkdir $GADGET_DIR/g1/configs/c.1/strings/0x409
@@ -83,9 +105,10 @@ usb_setup_configfs() {
     [ -d $GADGET_DIR/g1/functions/rndis.usb0 ] && ln -s $GADGET_DIR/g1/functions/rndis.usb0 $GADGET_DIR/g1/configs/c.1
     [ -d $GADGET_DIR/g1/functions/rndis_bam.rndis ] && ln -s $GADGET_DIR/g1/functions/rndis_bam.rndis $GADGET_DIR/g1/configs/c.1
     [ -d $GADGET_DIR/g1/functions/ecm.usb0 ] && ln -s $GADGET_DIR/g1/functions/ecm.usb0 $GADGET_DIR/g1/configs/c.1
+    [ -d $GADGET_DIR/g1/functions/ncm.usb0 ] && ln -s $GADGET_DIR/g1/functions/ncm.usb0 $GADGET_DIR/g1/configs/c.1
     [ -d $GADGET_DIR/g1/functions/acm.usb0 ] && ln -s $GADGET_DIR/g1/functions/acm.usb0 $GADGET_DIR/g1/configs/c.1
     echo $USB_FUNCTIONS | grep -q "mass_storage" && ln -s $GADGET_DIR/g1/functions/storage.0 $GADGET_DIR/g1/configs/c.1
-    echo $USB_FUNCTIONS | grep -q "adb" && ln -s $GADGET_DIR/g1/functions/ffs.adb $GADGET_DIR/g1/configs/c.1
+    [ -d $GADGET_DIR/g1/functions/ffs.adb ] && ln -s $GADGET_DIR/g1/functions/ffs.adb $GADGET_DIR/g1/configs/c.1
 }
 
 # Bring up telnet on the USB gadget network so the debug shell is reachable
@@ -95,7 +118,7 @@ usb_setup_configfs() {
 # here (telnetd, udhcpd, ip) are busybox applets already in the initramfs.
 start_debug_network() {
     ifname=""
-    for f in $GADGET_DIR/g1/functions/rndis.usb0 $GADGET_DIR/g1/functions/ecm.usb0; do
+    for f in $GADGET_DIR/g1/functions/rndis.usb0 $GADGET_DIR/g1/functions/ecm.usb0 $GADGET_DIR/g1/functions/ncm.usb0; do
         [ -f "$f/ifname" ] && ifname=$(cat "$f/ifname") && [ -n "$ifname" ] && break
         ifname=""
     done
@@ -302,10 +325,31 @@ load_usb_prereq_modules() {
     # Still nothing: the controller driver cannot *probe* until its clocks,
     # pinctrl and phy exist, and on MediaTek those are all vendor modules too
     # (clk-mt6789, pinctrl-mt6789, phy-mtk-tphy ...). Rather than hardcode that
-    # chain - guessing it wrong has cost this port several hours - walk the
-    # vendor's own modules.load, which is already correctly ordered, and stop at
-    # the first module that produces a UDC.
+    # chain - guessing it wrong has cost this port several hours - load the
+    # vendor's own module set, and stop at the first module that produces a UDC.
     [ -f /lib/modules/modules.load ] || return 1
+
+    # With a modules.dep (every GKI device), load them the way
+    # load_kernel_modules() does: in dependency order, with the module.param=
+    # options from the cmdline, and with our own builds staged over the
+    # vendor's. The raw walk below does none of that, and on Tensor it is fatal:
+    # ufs-pixel-fips140.ko comes before the USB controller in modules.load
+    # (panther: line 98, dwc3-exynos-usb line 100), loads without its
+    # fips_*_lba options, and its FMP self-test panics the kernel. So every boot
+    # that went through panic() - enable_adb with the debug shell, or any real
+    # failure - reset there before the gadget existed (seen in bluejay's ramoops,
+    # and the panther debug kit of 2 Dec 2026 looped the same way).
+    # Loading the whole set again afterwards is harmless: insmod refuses what is
+    # already in, and the second pass ends at once.
+    if [ -f /lib/modules/modules.dep ]; then
+        tell_kmsg "initrd: no UDC yet, loading the modules in dependency order"
+        load_kernel_modules
+        have_real_udc && { tell_kmsg "initrd: UDC after loading the modules"; return 0; }
+        tell_kmsg "initrd: modules loaded, still no UDC"
+        return 1
+    fi
+
+    # No modules.dep to resolve with: walk modules.load as it is.
     tell_kmsg "initrd: no UDC yet, walking modules.load for one"
     n=0
     while read -r m; do
@@ -630,13 +674,17 @@ panic() {
     # With no console attached the shell above reads EOF and returns at once.
     # Halium's callers then carry on, init eventually exits, the kernel panics
     # and the device reboots - a loop that throws away the gadget and keeps
-    # overwriting the records just written. When the boot is being recorded,
-    # stay up instead: adb/telnet remain reachable and the failure dump stays
-    # the last thing written.
-    if grep -q initrd_log_fail /proc/cmdline 2>/dev/null; then
-        tell_kmsg "initrd: holding after failure (initrd_log_fail)"
-        while :; do sleep 3600; done
-    fi
+    # overwriting the records just written. Stay up instead, so adb/telnet
+    # remain reachable (and, with initrd_log_fail, the failure dump stays the
+    # last thing written). Only debug-shell builds get here; every caller is a
+    # boot that cannot go on, or enable_adb asking to stop in the initramfs.
+    #
+    # This used to hold only with initrd_log_fail on the cmdline, and that is
+    # no answer on init_boot devices: the failure dump goes to init_boot_a,
+    # which on a Pixel 7 is the live init_boot. Without it, the "always stop"
+    # debug images let the boot carry on (seen on bluejay, December 2026).
+    tell_kmsg "initrd: holding in the debug shell"
+    while :; do sleep 3600; done
 }
 
 mount_kernel_modules() {
@@ -683,6 +731,29 @@ mount_kernel_modules() {
     fi
     [ -n "$src" ] || { tell_kmsg "no staged kernel modules for $kver"; return 0; }
 
+    # Stage beside the rootfs, not into it. The rootfs is meant to be
+    # read-only (and under OSTree it is), so /usr/lib/modules gets an overlay
+    # whose upper layer lives on the data partition: the modules show up at
+    # /lib/modules/$kver as before, depmod (luneos-device-config) can still
+    # write next to them, and the rootfs is never touched. On the data
+    # partition rather than in a tmpfs, so they are copied once per boot image
+    # and not every boot: bramble carries 329 of them. Already a mount point
+    # means a second run; no overlay support (3.4 and 3.10 kernels) or no
+    # data partition leaves the old way, which needs a writable rootfs.
+    moddir=${rootmnt}/usr/lib/modules
+    if [ -d "$moddir" ] && [ -n "$datadir" ] && [ -d "$datadir" ] &&
+       ! mountpoint -q "$moddir"; then
+        modstore=$datadir/kernel-modules
+        if mkdir -p "$modstore/upper" "$modstore/work" &&
+           mount -t overlay overlay \
+               -o "lowerdir=$moddir,upperdir=$modstore/upper,workdir=$modstore/work" \
+               "$moddir" 2>/dev/null; then
+            tell_kmsg "kernel modules overlay: $moddir over $modstore"
+        else
+            tell_kmsg "no overlay for $moddir, staging into the rootfs itself"
+        fi
+    fi
+
     # The marker holds a fingerprint of what was staged, not just its presence.
     # uname -r does not change when a kernel is rebuilt, and each build signs
     # with a key of its own (kernel-module-signing.inc). A marker that only said
@@ -711,6 +782,52 @@ mount_kernel_modules() {
         tell_kmsg "staged $(find "$dst" -name '*.ko' | wc -l) kernel modules into the rootfs"
     else
         tell_kmsg "WARNING: failed to stage kernel modules into $dst"
+    fi
+}
+
+setup_machine_id() {
+    # Keep the machine ID on the data partition and bind it over the rootfs's
+    # /etc/machine-id.
+    #
+    # On a read-only rootfs systemd finds /etc/machine-id empty, makes up an
+    # ID for this boot only, and its systemd-machine-id-commit.service is
+    # skipped (ConditionPathIsReadWrite=/etc): a new ID at every boot, so a new
+    # journal each time, and a new adb serial, which is derived from it. A link
+    # from /etc into /var does not help on a first boot: systemd then mounts
+    # its transient file over the link's target, and the commit only looks at
+    # /etc/machine-id. With a valid ID in place before systemd starts, none of
+    # that runs. Nothing in the image uses ConditionFirstBoot, which an ID
+    # made here instead of by systemd skips.
+    #
+    # The first time, an ID the rootfs already holds (a writable rootfs where
+    # systemd wrote one) is carried over, so the device keeps its identity.
+    [ -n "$datadir" ] && [ -d "$datadir" ] || return 0
+    etcid=${rootmnt}/etc/machine-id
+    store=$datadir/machine-id
+    machine_id_valid() { grep -qxE '[0-9a-f]{32}' "$1" 2>/dev/null && ! grep -qx '0\{32\}' "$1"; }
+
+    if ! machine_id_valid "$store"; then
+        if machine_id_valid "$etcid"; then
+            cp "$etcid" "$store.tmp"
+            tell_kmsg "machine-id: kept the rootfs's own"
+        else
+            # A random (version 4) ID, as systemd would make it. hexdump, as
+            # this busybox's od knows neither -A nor -N nor -t.
+            hexdump -n 16 -e '16/1 "%02x" "\n"' /dev/urandom |
+                awk '{ printf "%s4%s%x%s\n", substr($0, 1, 12), substr($0, 14, 3),
+                       8 + index("0123456789abcdef", substr($0, 17, 1)) % 4,
+                       substr($0, 18) }' > "$store.tmp"
+            tell_kmsg "machine-id: made a new one"
+        fi
+        machine_id_valid "$store.tmp" && chmod 0444 "$store.tmp" && mv -f "$store.tmp" "$store" ||
+            { rm -f "$store.tmp"; tell_kmsg "WARNING: could not store a machine-id"; return 0; }
+    fi
+
+    # Bound only over a plain file: a rootfs without one (or with a link
+    # there) is left to systemd.
+    if [ -f "$etcid" ] && [ ! -L "$etcid" ]; then
+        mount -o bind "$store" "$etcid" ||
+            tell_kmsg "WARNING: could not bind $store over /etc/machine-id"
     fi
 }
 
@@ -767,6 +884,15 @@ process_bind_mounts() {
     if [ ! -e $datadir/.firstboot_done ] ; then
         tell_kmsg "First boot detected: binding /var and /home to a read-write copy"
         
+        # Keep the computers adb was allowed for. Every install from the
+        # recovery zip is a first boot (webos_deploy.sh removes .firstboot_done),
+        # so /var is rebuilt and adb_keys went with it. adbd then refused the
+        # computer, with no screen yet to ask on (SM-T113 round-46 and -47
+        # reports).
+        if [ -s $datadir/var/lib/adbd/adb_keys ]; then
+            cp -p $datadir/var/lib/adbd/adb_keys /adb_keys.keep
+        fi
+
         echo "var/lib/lxc/android" > /to_exclude.txt
         for dir in var home ; do
             rm -rf $datadir/$dir
@@ -778,6 +904,12 @@ process_bind_mounts() {
             # cp -ra ${rootmnt}/$dir/* $datadir/$dir
         done
         rm /to_exclude.txt
+        if [ -e /adb_keys.keep ]; then
+            mkdir -p $datadir/var/lib/adbd
+            cp -p /adb_keys.keep $datadir/var/lib/adbd/adb_keys &&
+                tell_kmsg "kept the adb keys of the previous install"
+            rm -f /adb_keys.keep
+        fi
 
         mkdir -p $datadir/userdata
         # Copy initial media to userdata
@@ -788,6 +920,14 @@ process_bind_mounts() {
             rm -rf $datadir/userdata/.cryptofs
         fi
         mkdir -p $datadir/userdata/.cryptofs
+        # Seed it, as /var, /home and /media/internal are above,
+        # with what the image put there: it is bind-mounted over the rootfs's
+        # /media/cryptofs below, which hides that. Without it Preware had no
+        # feeds - org.webosports.service.ipkg writes its opkg feed configs into
+        # /media/cryptofs/apps/etc/opkg at image build time, and getConfigs
+        # returned [] (SM-T113 round-45 report, 29 Nov 2026).
+        cp -a ${rootmnt}/media/cryptofs/. $datadir/userdata/.cryptofs/ ||
+            tell_kmsg "WARNING: could not copy the image's /media/cryptofs to userdata"
 
         # We're done with our first boot actions
         touch $datadir/.firstboot_done
@@ -860,6 +1000,53 @@ stage_our_kernel_modules() {
     fi
 }
 
+# Binary fixes to vendor modules the initramfs itself loads, each tied to one
+# exact build by sha256: an unknown build is left alone, and a patched file
+# is used only if it comes out as the expected sha256.
+#
+# mali_kbase, Pixel 6a (bluejay) Android 12 SD2A.220601.002.B1, from vendor_boot:
+# gpu_dvfs_kctx_init() looks the calling process up by its tgid with
+# find_get_pid() + get_pid_task() and uses the task without a NULL check. In the
+# LXC container's PID namespace the lookup fails, so the first GPU client
+# (android.hardware.* in the container) oopses the kernel at
+# gpu_dvfs_kctx_init+0x48 - seen on the phone 31 s into the boot. Load PID 1
+# instead (ldr w0,[x8] -> mov w0,#1, .text 0x60f10, file offset 0x61f10): that
+# is the container's init, which always exists. The same fix as the bluejay
+# Android 16 port's (achunt2143), at this build's offset. On Android 16 the
+# driver comes from vendor_dlkm, not from here, so this does not apply to it.
+#
+# mali_kbase, Pixel 9 (tokay) Android 16 BP3A.251105.015, from
+# vendor_kernel_boot: the same function in Google's zumapro build, the same
+# unchecked task from get_pid_task() and the same fix, ldr w0,[x9] -> mov w0,#1
+# at gpu_dvfs_kctx_init+0x34 (.text 0x6aed4, file offset 0xa825c). Here the
+# driver is in vendor_kernel_boot only, not in vendor_dlkm, so the initramfs is
+# the one place to patch it. Read from the factory image; not yet seen oopsing
+# on a Pixel 9.
+#
+# Fields: file, sha256 before, file offset, 4 bytes (octal), sha256 after.
+VENDOR_MODULE_PATCHES="
+mali_kbase.ko e7197872d06a1d0ddcf155ecca0704977f1ea6db73f76c76444e865005b338c1 401168 \040\000\200\122 a82e769772fe09a27448677633f490e0264201381bdcc71754d678477859db7e
+mali_kbase.ko 764e5238af0fc61322cf7ee0151c0ffd5ee5c6bbc2bac4bbe0a009ecaf5b6b45 688732 \040\000\200\122 e2f846ecea2ad9dfcc6b49cce49d9f72a02cacf4a11b40d82792f5d37ab252c1
+"
+patch_known_vendor_modules() {
+    echo "$VENDOR_MODULE_PATCHES" | while read -r _pf _pbefore _poff _pbytes _pafter; do
+        [ -n "$_pf" ] || continue
+        _pko=/lib/modules/$_pf
+        [ -f "$_pko" ] || continue
+        [ "$(sha256sum "$_pko" | cut -d' ' -f1)" = "$_pbefore" ] || continue
+        # shellcheck disable=SC2059 # the field is the octal escapes to write
+        cp "$_pko" "$_pko.patching" &&
+            printf "$_pbytes" | dd of="$_pko.patching" bs=1 seek="$_poff" conv=notrunc 2>/dev/null
+        if [ "$(sha256sum "$_pko.patching" 2>/dev/null | cut -d' ' -f1)" = "$_pafter" ]; then
+            mv -f "$_pko.patching" "$_pko"
+            tell_kmsg "initrd: patched $_pf (known build, see VENDOR_MODULE_PATCHES)"
+        else
+            rm -f "$_pko.patching"
+            tell_kmsg "initrd: WARNING: patching $_pf gave an unexpected result, left as shipped"
+        fi
+    done
+}
+
 load_kernel_modules() {
     # GKI devices ship the early kernel modules at /lib/modules in a vendor
     # ramdisk the bootloader merges before this one (a vendor_boot "dlkm"
@@ -871,6 +1058,7 @@ load_kernel_modules() {
     # ours over theirs first - the list and the dependency data stay the
     # vendor's, only the binaries become ours
     stage_our_kernel_modules
+    patch_known_vendor_modules
     tell_kmsg "initrd: loading $(wc -l < /lib/modules/modules.load) vendor kernel modules"
     # The kernel does NOT apply "module.param=" cmdline options to loadable
     # modules - modprobe does, by parsing /proc/cmdline and passing them to
@@ -1817,11 +2005,14 @@ tell_kmsg "Umounting unneeded filesystems"
 umount -l /proc
 umount -l /sys
 
-# Our own build of the vendor's kernel modules, staged into the rootfs for
-# mount-android.sh to bind over /android/vendor/lib/modules. Done here rather
-# than earlier because it needs ${rootmnt} mounted and writable.
+# Our own build of the vendor's kernel modules, staged under the rootfs's
+# /lib/modules (an overlay kept on the data partition) for mount-android.sh to
+# bind over /android/vendor/lib/modules. Done here rather than earlier because
+# it needs ${rootmnt} and the data directory mounted.
 mount_kernel_modules
 stage "kernel modules staged"
+
+setup_machine_id
 
 tell_kmsg "Setup the user data directory"
 # finally setup the user data directory
@@ -1836,6 +2027,66 @@ mount -o remount,bind,rw,nosuid,nodev,noexec $datadir/userdata ${rootmnt}/media/
 mount -o bind,rw $datadir/userdata/.cryptofs ${rootmnt}/media/cryptofs
 mount -o remount,bind,rw,nosuid,nodev $datadir/userdata/.cryptofs ${rootmnt}/media/cryptofs ||
     tell_kmsg "WARNING: /media/cryptofs stays without nosuid,nodev"
+# /media/developer: developer mode's installs (appinstalld's dev/install puts
+# its temp directory, apps and services there) and pmlogdaemon's devlog. It
+# used to be created on the rootfs when first needed, which a read-only rootfs
+# refuses, so it lives on the data partition like /var and /home; base-files
+# ships the mount point. Created on whichever boot first finds it missing, not
+# only the first boot, seeded with what the rootfs had there (an earlier,
+# writable image). Apps run from it, so it keeps exec.
+if [ -d ${rootmnt}/media/developer ]; then
+    if [ ! -d $datadir/developer ]; then
+        mkdir -p $datadir/developer
+        cp -a ${rootmnt}/media/developer/. $datadir/developer/ ||
+            tell_kmsg "WARNING: could not copy the rootfs's /media/developer to $datadir/developer"
+    fi
+    mount -o bind,rw $datadir/developer ${rootmnt}/media/developer
+    mount -o remount,bind,rw,nosuid,nodev $datadir/developer ${rootmnt}/media/developer ||
+        tell_kmsg "WARNING: /media/developer stays without nosuid,nodev"
+else
+    tell_kmsg "WARNING: the rootfs has no /media/developer; developer-mode installs will fail on a read-only rootfs"
+fi
+
+# A rootfs unpacked into a directory on userdata (/data/halium-rootfs, what the
+# recovery zip installs) is a bind mount, which mountroot made read-only for
+# this mount alone (remount,bind,ro, 0007). The image's fstab asks for "/"
+# read-only, and systemd-remount-fs carries that out as a plain remount, which
+# changes the filesystem: all of userdata went read-only, /var with it,
+# lxc-start could not open its log and the Android container never started
+# (SM-T113 round-47 report, 5 Dec 2026). So, for a directory root only, put a
+# copy of the fstab without the "/" line in front: systemd-remount-fs then
+# leaves / as mountroot made it (systemd 257 remounts / only for an fstab line
+# or for systemd-gpt-auto-generator's SYSTEMD_REMOUNT_ROOT_RW, which needs a
+# GPT root partition). A "bind,ro" line does not work: util-linux drops "bind"
+# from fstab options on a remount, and the filesystem went read-only all the
+# same. The copy lives on a small tmpfs, which the bind keeps alive after
+# switch_root. For opkg, "mount -o remount,rw /" (no fstab line needed) makes
+# the root mount writable again.
+fstab_for_directory_root() {
+    # Not "$imagefile": mountroot has already moved /tmpmnt to ${rootmnt}/userdata,
+    # so /tmpmnt/halium-rootfs no longer exists here and the round-48 kit skipped
+    # this silently (SM-T113 round-48 report, 6 Dec 2026). identify_file_layout's
+    # "subdir" says the same and survives the move.
+    if [ -n "$_syspart" ] || [ "$file_layout" != subdir ]; then
+        tell_kmsg "fstab copy skipped (layout=$file_layout syspart=$_syspart)"
+        return 0
+    fi
+    grep -qE '^[^#[:space:]]+[[:space:]]+/[[:space:]]+[^[:space:]]+[[:space:]]+([^[:space:]]*,)?ro(,[^[:space:]]*)?[[:space:]]' \
+        ${rootmnt}/etc/fstab 2>/dev/null || return 0
+    mkdir -p /fstab-store
+    if ! mount -t tmpfs -o size=64k,mode=0755 fstab-store /fstab-store; then
+        tell_kmsg "WARNING: no tmpfs for the fstab copy; systemd will make userdata read-only"
+        return 0
+    fi
+    sed -E '/^[^#[:space:]]+[[:space:]]+\/[[:space:]]/d' ${rootmnt}/etc/fstab > /fstab-store/fstab
+    chmod 0644 /fstab-store/fstab
+    if mount -o bind /fstab-store/fstab ${rootmnt}/etc/fstab; then
+        tell_kmsg "directory rootfs: / is read-only by its own mount, userdata stays writable"
+    else
+        tell_kmsg "WARNING: could not put the fstab copy in place; systemd will make userdata read-only"
+    fi
+}
+fstab_for_directory_root
 
 tell_kmsg "Switching to root filesystem"
 # Let the progress dumper stop: past this point the initramfs is gone and any

@@ -1,0 +1,9 @@
+[Unit]
+Description=Factory Wi-Fi address
+DefaultDependencies=no
+After=local-fs.target
+Before=connman.service network-pre.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/talkman-macs.sh wlan wlan0

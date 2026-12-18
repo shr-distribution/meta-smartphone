@@ -1,0 +1,13 @@
+[Unit]
+Description=Lumia 950 sound card (SLIMbus NGD attach, WCD9330 codec)
+After=systemd-udev-settle.service
+Before=pulseaudio.service audiod.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/talkman-audio.sh
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

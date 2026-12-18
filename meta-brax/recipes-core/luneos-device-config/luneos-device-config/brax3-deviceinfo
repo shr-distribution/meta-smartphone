@@ -81,6 +81,13 @@ deviceinfo_display_cutouts="280 0 161 46"
 # the BraX3 itself.
 deviceinfo_display_corner_radii="75"
 
+# Double tap to wake. The ILI9883's touch side has a wakeup gesture: the
+# touch driver's switch (kernel recipe patch 0004) arms it at display off and
+# reports the double tap as KEY_WAKEUP (143, nyx's default) from the
+# touchscreen's input device, and the panel drivers (0003) leave the chip
+# powered meanwhile. The switch takes 1 and 0.
+deviceinfo_touchscreen_wake_gesture_path="/sys/module/ilitek_v3/parameters/wake_gesture"
+
 # Deliberately absent until measured on the device:
 #
 #   deviceinfo_hybris_prefer_vndk

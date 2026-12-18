@@ -82,6 +82,13 @@ FASTBOOT_BOOT_PARTITIONS = "boot"
 # built for this machine - not through a separate halium-arm64 rootfs.
 MACHINE_EXTRA_RRECOMMENDS += "linux-brax-brax3-vendor-dlkm-override"
 
+# The two ILI9883 panel drivers, patched to leave the chip powered at display
+# off while the touch driver's wakeup gesture is armed (double tap to wake).
+# They are loaded from the stock vendor_boot ramdisk, so ours have to be in the
+# initramfs to replace them; see the kernel recipe's do_install. About 67 KB of
+# init_boot's headroom below.
+ANDROID_EXTRA_INITRAMFS_IMAGE_INSTALL = "linux-brax-brax3"
+
 # Boot images: header v4, and an init_boot partition - an Android-13-launch
 # layout, the first MediaTek one here (q25 and mp01 have none). BaseOS:
 # BOARD_BOOT_HEADER_VERSION = 4, BOARD_INIT_BOOT_HEADER_VERSION := 4,

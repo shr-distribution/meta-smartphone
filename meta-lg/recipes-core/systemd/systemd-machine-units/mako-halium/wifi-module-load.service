@@ -1,7 +1,10 @@
 [Unit]
 Description=Load wifi module
 After=android-system.service
-Before=network.target
+# Before connman and wpa_supplicant, so both see wlan0 with the address the
+# driver ends up with: connman names saved networks after the address it
+# first sees (hammerhead-halium lost every saved network to a placeholder).
+Before=network.target wpa-supplicant.service connman.service
 Conflicts=shutdown.target actdead.target
 
 [Service]

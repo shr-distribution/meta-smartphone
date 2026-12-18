@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sat, 12 Dec 2026 18:21:33 +0100
+Subject: [PATCH] drm/panel: ili9883: keep the chip powered for the touch
+ wakeup gesture
+
+The ILI9883 of the BraX3's two panels (huike and huashi) drives the
+display and the touch panel. At display off the panel drivers pull the
+LCD reset and the touch reset low and switch off both bias rails and
+the 1.8 V supply. The touch driver has loaded its gesture firmware by
+then and waits for a double tap, and loses the chip: its SPI reads
+return 0 and it logs "Failed to recover gesture".
+
+Leave the resets and the supplies alone at unprepare while the touch
+driver has its wakeup gesture armed, and do not enable the 1.8 V supply
+a second time at the prepare that follows.
+
+The touch driver, ilitek_v3, is a module that loads after the panel's,
+so its flag ili_wake_gesture_is_armed is looked up with symbol_get()
+when it is there. It is a flag and not a function because this kernel
+is built with CONFIG_CFI_CLANG, and a function found that way cannot be
+called under it.
+
+Without the touch driver's side of this, or with its switch off, the
+flag is absent or false and the panel is powered down as before.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Inappropriate [vendor panel drivers of the BraX3]
+---
+diff --git a/drivers/gpu/drm/panel/panel-huashi-ili9883-vdo.c b/drivers/gpu/drm/panel/panel-huashi-ili9883-vdo.c
+index 97c21c6d6..d4aa8362e 100755
+--- a/drivers/gpu/drm/panel/panel-huashi-ili9883-vdo.c
++++ b/drivers/gpu/drm/panel/panel-huashi-ili9883-vdo.c
+@@ -55,6 +55,34 @@ struct lcm {
+ 
+ struct i2c_client *lcm_i2c_client;
+ extern unsigned int ilitek_tp_rst;
++
++/*
++ * The ILI9883 drives the display and the touch panel. While the touch driver
++ * has its wakeup gesture armed, the chip must keep its supplies and both
++ * resets at display off, or the touch side dies with the display.
++ *
++ * The touch driver is a module that loads after this one, so its flag is
++ * looked up by name, when it is there. A flag and not a function: a function
++ * found this way cannot be called under CFI.
++ */
++extern bool ili_wake_gesture_is_armed;
++
++static bool lcm_tp_gesture_armed(void)
++{
++	bool *armed = symbol_get(ili_wake_gesture_is_armed);
++	bool ret;
++
++	if (!armed)
++		return false;
++
++	ret = *armed;
++	symbol_put(ili_wake_gesture_is_armed);
++
++	return ret;
++}
++
++/* What the last unprepare did, for the prepare that follows it. */
++static bool lcm_power_kept;
+ static int lcm_i2c_write_bytes(unsigned char addr, unsigned char value);
+ 
+ #define lcm_dcs_write_seq(ctx, seq...)                                         \
+@@ -383,6 +411,13 @@ static int lcm_unprepare(struct drm_panel *panel)
+ 	ctx->error = 0;
+ 	ctx->prepared = false;
+ 
++	lcm_power_kept = lcm_tp_gesture_armed();
++	if (lcm_power_kept) {
++		dev_info(ctx->dev, "%s: supplies kept for the touch gesture\n",
++			 __func__);
++		return 0;
++	}
++
+ 	ctx->reset_gpio = devm_gpiod_get(ctx->dev, "reset", GPIOD_OUT_LOW);
+ 	gpiod_set_value(ctx->reset_gpio, 0);
+ 	devm_gpiod_put(ctx->dev, ctx->reset_gpio);
+@@ -416,7 +451,10 @@ static int lcm_prepare(struct drm_panel *panel)
+ 	if (ctx->prepared)
+ 		return 0;
+ 
+-	lcd_vdd_18_enable();
++	/* Still enabled if the last unprepare kept the supplies. */
++	if (!lcm_power_kept)
++		lcd_vdd_18_enable();
++	lcm_power_kept = false;
+ 	udelay(2000);
+ 
+ 	ctx->bias_pos =
+diff --git a/drivers/gpu/drm/panel/panel-huike-ili9883-vdo.c b/drivers/gpu/drm/panel/panel-huike-ili9883-vdo.c
+index 6c14e9151..467dbebfa 100755
+--- a/drivers/gpu/drm/panel/panel-huike-ili9883-vdo.c
++++ b/drivers/gpu/drm/panel/panel-huike-ili9883-vdo.c
+@@ -55,6 +55,34 @@ struct lcm {
+ 
+ struct i2c_client *lcm_i2c_client;
+ extern unsigned int ilitek_tp_rst;
++
++/*
++ * The ILI9883 drives the display and the touch panel. While the touch driver
++ * has its wakeup gesture armed, the chip must keep its supplies and both
++ * resets at display off, or the touch side dies with the display.
++ *
++ * The touch driver is a module that loads after this one, so its flag is
++ * looked up by name, when it is there. A flag and not a function: a function
++ * found this way cannot be called under CFI.
++ */
++extern bool ili_wake_gesture_is_armed;
++
++static bool lcm_tp_gesture_armed(void)
++{
++	bool *armed = symbol_get(ili_wake_gesture_is_armed);
++	bool ret;
++
++	if (!armed)
++		return false;
++
++	ret = *armed;
++	symbol_put(ili_wake_gesture_is_armed);
++
++	return ret;
++}
++
++/* What the last unprepare did, for the prepare that follows it. */
++static bool lcm_power_kept;
+ static int lcm_i2c_write_bytes(unsigned char addr, unsigned char value);
+ 
+ #define lcm_dcs_write_seq(ctx, seq...)                                         \
+@@ -383,6 +411,13 @@ static int lcm_unprepare(struct drm_panel *panel)
+ 	ctx->error = 0;
+ 	ctx->prepared = false;
+ 
++	lcm_power_kept = lcm_tp_gesture_armed();
++	if (lcm_power_kept) {
++		dev_info(ctx->dev, "%s: supplies kept for the touch gesture\n",
++			 __func__);
++		return 0;
++	}
++
+ 	ctx->reset_gpio = devm_gpiod_get(ctx->dev, "reset", GPIOD_OUT_LOW);
+ 	gpiod_set_value(ctx->reset_gpio, 0);
+ 	devm_gpiod_put(ctx->dev, ctx->reset_gpio);
+@@ -416,7 +451,10 @@ static int lcm_prepare(struct drm_panel *panel)
+ 	if (ctx->prepared)
+ 		return 0;
+ 
+-	lcd_vdd_18_enable();
++	/* Still enabled if the last unprepare kept the supplies. */
++	if (!lcm_power_kept)
++		lcd_vdd_18_enable();
++	lcm_power_kept = false;
+ 	udelay(2000);
+ 
+ 	ctx->bias_pos =
