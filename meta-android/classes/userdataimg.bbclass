@@ -42,18 +42,18 @@ IMAGE_CMD:userdataimg () {
 
     rm -rf $staging
     mkdir -p $staging
-    # Prefer the stable link; the versioned name carries the DATETIME of the
-    # run that built the ext4, which is not this one when that task did not
-    # have to re-run.
-    rootfs_img="${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.ext4"
-    if [ ! -e "$rootfs_img" ] ; then
-        rootfs_img=`ls -1t ${IMGDEPLOYDIR}/*.ext4 2>/dev/null | head -n 1`
-    fi
-    if [ -z "$rootfs_img" ] ; then
-        bbfatal "userdataimg: no ext4 rootfs in ${IMGDEPLOYDIR} to wrap"
-    fi
 
-    cp "$rootfs_img" $staging/rootfs.img
+    #### rootfs, as tar.gz or ext4
+    rootfs_targz="${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.tar.gz"
+    rootfs_img="${IMGDEPLOYDIR}/${IMAGE_LINK_NAME}.ext4"
+    if [ -f "$rootfs_targz" ] ; then
+      cp -r ${IMAGE_ROOTFS} $staging/luneos
+      ln -sf luneos $staging/halium-rootfs
+    elif [ -f "$rootfs_img" ] ; then
+      cp "$rootfs_img" $staging/rootfs.img
+    else
+      bbfatal "userdataimg: no tar.gz or ext4 rootfs in ${IMGDEPLOYDIR} to wrap"
+    fi
 
     if [ -n "${USERDATA_IMAGE_ANDROID_ROOTFS}" ] ; then
         android_img="${DEPLOY_DIR_IMAGE}/${USERDATA_IMAGE_ANDROID_ROOTFS}"
