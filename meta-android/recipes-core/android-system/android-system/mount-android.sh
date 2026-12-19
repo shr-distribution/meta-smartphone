@@ -1148,6 +1148,11 @@ fi
 # the same bug (the task from get_pid_task() is dereferenced unchecked) and
 # the same fix, ldr w0,[x9] -> mov w0,#1 at gpu_dvfs_kctx_init+0x34.
 #   cp2a.260705.006 (Android 17): .text 0x6dfec, file offset 0xacd84
+# mali_kbase (Pixel 9a, tegu): Google's zumapro build, in vendor_dlkm here (on
+# the Pixel 9, tokay, it is in vendor_kernel_boot and the initramfs patches
+# it). The same bug and the same fix, ldr w0,[x9] -> mov w0,#1 at
+# gpu_dvfs_kctx_init+0x34.
+#   CP3A.261005.005 (Android 17): .text 0x6ec80, file offset 0xadaf8
 #
 # Fields: file, sha256 before, file offset, 4 bytes (octal), sha256 after.
 VENDOR_DLKM_PATCHES="
@@ -1157,6 +1162,7 @@ mali_kbase.ko bd66de67604175a9a166688ec6fb0b2076d2154d898e73c05db939d733899717 7
 mali_kbase.ko a053289d2ea0fcae05fff1fe711be3bcfaa1960fb30e37fb3041a462291722c3 625324 \040\000\200\122 85825e8b86d7491ddb1fabd7c7fda543b9214b738343c8e94e3d8b77f97eaadf
 mali_kbase.ko d74ae188bdffd51601a9a3debe28996a3b6b531e56da17ca8b595486ec317a6c 626376 \040\000\200\122 bdbffcd8bf2b91f1b94681f76db4a8e286baf07247609b92a28f983ae9e799cb
 mali_kbase.ko 7112452c37de9b8eedab559189c4824cdd05ff0056e2fb44ea90d3e1e1219900 626376 \040\000\200\122 1f8b58c19b674016d224bf807946a56738a033295ae397a19df7367954c24e09
+mali_kbase.ko ca86b7bafb1980b522c431bbac1f4f478254c1105aca7f42c74502628e6610a7 711416 \040\000\200\122 3d42ae3ba0446624ef60d3689fdeb42f7f0340cfb07c97a569a7c4032adf0596
 "
 patch_vendor_dlkm_modules() {
     _pd=/vendor_dlkm/lib/modules
