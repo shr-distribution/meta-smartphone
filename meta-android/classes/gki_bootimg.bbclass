@@ -17,6 +17,8 @@
 #   boot-${MACHINE}-luneos-debug.img  self-contained kernel+ramdisk carrying
 #                                     ANDROID_BOOTIMG_DEBUG_CMDLINE, for
 #                                     "fastboot boot" - never flashed
+#   avb-pkmd-${MACHINE}.bin           only when the boot images are signed
+#                                     (AVB_SIGNING_KEY, see below)
 #
 # Set in the machine configuration:
 #
@@ -81,6 +83,38 @@ INITRAMFS_NAME ?= "initramfs-android-image-${MACHINE}.cpio.gz"
 # is what produces it; plain `lz4 -9` does not.
 GKI_RAMDISK_COMPRESSION ?= "gzip"
 DEPENDS += "${@'lz4-native' if d.getVar('GKI_RAMDISK_COMPRESSION') == 'lz4-legacy' else ''}"
+
+# Android Verified Boot with our own key.
+#
+# With AVB_SIGNING_KEY (luneos-secrets: an RSA-4096 PEM) set and the machine
+# giving the size of its boot partition, both boot images get an AVB hash
+# footer signed with that key (lib/halium/avb.py), and avb-pkmd-${MACHINE}.bin,
+# the public key in AVB form, is deployed next to them. That is half of what a
+# phone needs to boot LuneOS with its bootloader locked, in the "yellow" state:
+#
+#   fastboot flash avb_custom_key avb-pkmd-${MACHINE}.bin
+#   (the vbmeta images from meta-android/scripts/luneos-avb-vbmeta.py, which
+#    re-signs the stock build's vbmeta, vbmeta_system and vbmeta_vendor and
+#    chains boot to this key)
+#
+# This is for a device whose stock vbmeta *chains* boot (Pixels), so that
+# boot's own footer is what the bootloader checks against our key. Unset, the
+# boot images stay as before: no footer, verification off in vbmeta.
+#
+# The rollback index defaults to the build date as seconds since 1970 (UTC
+# midnight), as Google's use the security patch date: a locked phone refuses
+# a boot image whose index is lower than the highest it has booted at that
+# location, Google's own builds included, so the index has to grow with time.
+AVB_SIGNING_KEY ??= ""
+GKI_BOOTIMG_AVB_PARTITION_SIZE ?= ""
+GKI_BOOTIMG_AVB_ROLLBACK_INDEX ?= "${@int(__import__('calendar').timegm(__import__('time').strptime(d.getVar('DATE'), '%Y%m%d')))}"
+GKI_BOOTIMG_AVB_SIGN = "${@'1' if d.getVar('AVB_SIGNING_KEY') and d.getVar('GKI_BOOTIMG_AVB_PARTITION_SIZE') else '0'}"
+DEPENDS += "${@'openssl-native' if d.getVar('GKI_BOOTIMG_AVB_SIGN') == '1' else ''}"
+# The key's path differs between checkouts and says nothing about the images;
+# the key itself is hashed through file-checksums instead.
+do_deploy[vardeps] += "GKI_BOOTIMG_AVB_SIGN GKI_BOOTIMG_AVB_PARTITION_SIZE GKI_BOOTIMG_AVB_ROLLBACK_INDEX"
+do_deploy[vardepsexclude] += "AVB_SIGNING_KEY"
+do_deploy[file-checksums] += "${@(d.getVar('AVB_SIGNING_KEY') + ':True') if d.getVar('GKI_BOOTIMG_AVB_SIGN') == '1' else ''}"
 
 # The kernel lives outside the build directory, so bitbake cannot see it change
 # on its own. Hashing the file itself is what makes a new kernel rebuild the
@@ -160,6 +194,30 @@ python do_deploy() {
     if debug:
         pack("boot-%s-luneos-debug.img" % machine, kernel=kernel,
              ramdisk=initramfs, cmdline=(cmdline + " " + debug).strip())
+
+    if d.getVar("GKI_BOOTIMG_AVB_SIGN") == "1":
+        from halium import avb
+        if d.getVar("ANDROID_BOOTIMG_INIT_BOOT") == "1":
+            bb.fatal("AVB signing covers boot only; init_boot would need its own "
+                     "footer and a chain for it in vbmeta (not done yet)")
+        key = d.getVar("AVB_SIGNING_KEY")
+        if not os.path.exists(key):
+            bb.fatal("AVB_SIGNING_KEY %s does not exist" % key)
+        openssl = os.path.join(d.getVar("STAGING_BINDIR_NATIVE"), "openssl")
+        size = int(d.getVar("GKI_BOOTIMG_AVB_PARTITION_SIZE"), 0)
+        index = int(d.getVar("GKI_BOOTIMG_AVB_ROLLBACK_INDEX"))
+        for name in ("boot-%s-luneos.img" % machine, "boot-%s-luneos-debug.img" % machine):
+            path = os.path.join(out, name)
+            if not os.path.exists(path):
+                continue
+            try:
+                avb.add_hash_footer(path, "boot", size, key=key,
+                                    rollback_index=index, openssl=openssl)
+            except ValueError as e:
+                bb.fatal(str(e))
+            bb.note("signed the AVB footer of %s (rollback index %d)" % (name, index))
+        with open(os.path.join(out, "avb-pkmd-%s.bin" % machine), "wb") as f:
+            f.write(avb.avb_public_key(key, openssl))
 }
 
 addtask deploy before do_build after do_install
