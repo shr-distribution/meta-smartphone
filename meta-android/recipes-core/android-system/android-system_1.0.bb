@@ -2,7 +2,7 @@ DESCRIPTION = "System configuration and startup scripts for the Android compatib
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 
-PR = "r24"
+PR = "r25"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
@@ -71,6 +71,7 @@ SRC_URI = " \
     file://30-mount-nothing \
     file://40-rootfs-rw \
     file://45-vendor-modules \
+    file://35-prop-halium \
     file://50-stub-services \
     file://stub-exit \
     file://stub-sleep \
@@ -224,6 +225,7 @@ do_install() {
     install -m 0755 ${UNPACKDIR}/30-mount-nothing ${D}${localstatedir}/lib/lxc/android/pre-start.d/
     install -m 0755 ${UNPACKDIR}/40-rootfs-rw ${D}${localstatedir}/lib/lxc/android/pre-start.d/
     install -m 0755 ${UNPACKDIR}/45-vendor-modules ${D}${localstatedir}/lib/lxc/android/pre-start.d/
+    install -m 0755 ${UNPACKDIR}/35-prop-halium ${D}${localstatedir}/lib/lxc/android/pre-start.d/
     install -m 0755 ${UNPACKDIR}/50-stub-services ${D}${localstatedir}/lib/lxc/android/pre-start.d/
 
     # Per-codename opt-in for 45-vendor-modules. Empty here: force-loading the
@@ -355,3 +357,27 @@ pkg_postinst:${PN}() {
         fi
     fi
 }
+
+# Android property overrides for the Halium 16 GSI itself, bind-mounted over its
+# /system/etc/prop.halium by lxc-config: bpf.progs_loaded, which the GSI never
+# sets and every Pixel Android 17 health HAL waits for (no sound, stalled
+# sensors without it). See the file.
+#
+# On every Halium machine, not only halium-arm64: the Pixels (bluejay, panther,
+# tokay, tegu, cubs) build their own luneos-dev-image for the fastboot package,
+# and a MACHINE_ARCH package built for them never sees the halium-arm64
+# override. A machine with its own prop.halium-<device> (meta-samsung's sm-t220
+# and a3-2015-halium, meta-xiaomi's tissot-halium and mido-halium) still gets
+# only its own file: those bbappends' do_install:append run after this one and
+# write the same path, as before.
+# ro.fstype.data, which depends on the phone's userdata, is added at container
+# start by the 35-prop-halium pre-start hook, on every machine.
+SRC_URI:append:halium = " file://prop.halium-halium-arm64"
+
+do_install:append:halium() {
+    install -d ${D}${libdir}/droid-system-overlay/etc
+    install -m 0644 ${UNPACKDIR}/prop.halium-halium-arm64 \
+        ${D}${libdir}/droid-system-overlay/etc/prop.halium
+}
+
+FILES:${PN}:append:halium = " ${libdir}/droid-system-overlay"

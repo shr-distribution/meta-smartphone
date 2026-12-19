@@ -70,6 +70,10 @@ lxc.mount.entry = /vendor_dlkm vendor_dlkm bind rbind,optional 0 0
 # installs its own file at /usr/lib/droid-system-overlay/etc/prop.halium (the
 # path FuriOS' adaptations use); optional, so devices without one are unaffected.
 lxc.mount.entry = /usr/lib/droid-system-overlay/etc/prop.halium system/etc/prop.halium none bind,optional,create=file 0 0
+# The same file plus the properties only known at start-up (ro.fstype.data),
+# written by the 35-prop-halium pre-start hook. Bound over the entry above, so
+# the static file still applies if the hook wrote nothing.
+lxc.mount.entry = /run/lxc-android/prop.halium system/etc/prop.halium none bind,optional,create=file 0 0
 
 # Do not unshare the IPC or USER namespaces.
 #

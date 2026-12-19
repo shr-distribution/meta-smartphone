@@ -1,0 +1,26 @@
+# Android property overrides for the generic halium-arm64 rootfs, bind-mounted
+# over /system/etc/prop.halium (see the prop.halium entry in lxc-config), so
+# init has them before any vendor service reads them. Every device that runs
+# this rootfs gets them, so only what holds for the Halium 16 GSI itself
+# belongs here, not anything about one phone.
+
+# The GSI's init.rc runs "exec_start bpfloader" (action load-bpf-programs), but
+# the GSI defines no bpfloader service, so it fails ("Service not found") and
+# bpf.progs_loaded is never set. The health HAL of every Pixel Android 17
+# vendor (HealthLoop, in android.hardware.health-service.{gs101,gs201,zuma,
+# zumapro,malibu,laguna}: bluejay CP4A, panther cp2a, tokay and cubs cp4a,
+# tegu CP3A) waits for it before it serves anything, logging "Waited 60s for
+# bpf.progs_loaded, still waiting..." once a minute for ever. The audio HAL
+# (audio.service-aidl.aoc) asks the health HAL for the battery at start-up and
+# so never registers IModule or IAudioExtension: no sound. The sensors HAL
+# (sensors.usf.so) waits for IAudioExtension and its binder threads stall, so
+# sensorfwd blocks, and the compositor with it, for tens of seconds after
+# every display change. The Android 16 vendors (bluejay CP1A, tokay bp3a) do
+# not wait for it.
+#
+# Set here, the health HAL goes on; without the BPF programs it only skips its
+# uevent filter. Tested on a Pixel 9a (tegu, CP3A.261005.005) on 19 Dec 2026
+# with a runtime setprop: the health HAL started serving, the audio HAL
+# registered IModule/default and IAudioExtension/default, the sensors HAL
+# connected to it, and display on/off reached the compositor at once.
+bpf.progs_loaded=1

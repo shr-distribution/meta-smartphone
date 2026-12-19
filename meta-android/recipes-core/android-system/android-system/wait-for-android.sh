@@ -64,3 +64,27 @@ if [ $waited -ge $timeout ]; then
 fi
 
 sleep 1
+
+# Tell vold the boot went well, as Android's framework does once it has booted
+# (StorageManagerService calls commitChanges). Nothing here runs that
+# framework, so on Android 10+ vold kept its checkpoint "possibly in progress"
+# for ever, and anything that waits for the checkpoint to end waited too. On a
+# Pixel 9a (tegu, CP3A.261005.005) that was Trusty's storageproxyd, which then
+# dropped every write to secure storage ("Checkpoint in progress, dropping
+# write"): the fingerprint HAL could not save a template and every enrolment
+# ended in FINGERPRINT_ERROR_NO_SPACE. commitChanges also marks the boot slot as
+# successful through IBootControl, as Android does after every good boot.
+#
+# In the background, so a vold that is slow or missing can neither hold up nor
+# fail android-system.service. Skipped once vold reports it committed; on a
+# base without the checkpoint command, vdc only prints an error.
+if [ "$(getprop vold.checkpoint_committed)" != "1" ] &&
+   lxc-attach -n android -- /system/bin/sh -c '[ -x /system/bin/vdc ]' 2>/dev/null; then
+	(
+		if lxc-attach -n android -- /system/bin/vdc checkpoint commitChanges; then
+			echo "vold checkpoint committed"
+		else
+			echo "WARNING: vdc checkpoint commitChanges failed"
+		fi
+	) &
+fi
