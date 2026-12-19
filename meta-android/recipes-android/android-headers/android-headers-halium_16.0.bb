@@ -26,6 +26,7 @@ ANDROID_HEADERS_BRANCH = "herrie/halium-16.0"
 require recipes-android/android-headers/android-headers.inc
 
 SRCREV = "d2eaf8e586d00d61a7573a7d7214a41d53ae1f96"
+PR = "r1"
 
 # Android 16 is API level 36. Only names the include/android-${ANDROID_API}
 # symlink.

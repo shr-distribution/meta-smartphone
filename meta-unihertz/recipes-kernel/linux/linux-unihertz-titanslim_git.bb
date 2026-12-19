@@ -1,4 +1,5 @@
 require recipes-kernel/linux/linux-unihertz-alps-a11.inc
+PR = "r1"
 
 DESCRIPTION = "Linux kernel for the Unihertz Titan Slim (MT6771), from TheKit's \
 reverse-engineered MediaTek ALPS 4.14 tree - Unihertz publish no source"

@@ -30,6 +30,7 @@ SRC_URI += " \
 "
 
 SRCREV = "0a2275aafe651d19e9eb3aa7a801c4d28550298f"
+PR = "r1"
 
 do_install:append() {
     install -m 0755 ${UNPACKDIR}/init.sh ${D}/init
