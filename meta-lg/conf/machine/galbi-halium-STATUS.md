@@ -17,9 +17,8 @@ State (20 Dec 2026): for both machines the kernel and boot image build, the
 vendor image derives and passes e2fsck, and the machine's own recipes build
 (android-system-image, systemd-machine-units, luneos-device-config,
 initramfs-android-image; for the D802 also libhybris, bluebinder, nyx-modules,
-pulseaudio-modules-droid, sensorfw). A whole image (`luneos-dev-package`) builds for the D802
-(20 Dec 2026: a recovery zip of 1.1 GB with the bumped boot.img); for the LS980
-it has not been built.
+pulseaudio-modules-droid, sensorfw). A whole image (`luneos-dev-package`) builds for both
+models (20 Dec 2026: a recovery zip of 1.1 GB each, with the bumped boot.img).
 
 ## Sources
 
