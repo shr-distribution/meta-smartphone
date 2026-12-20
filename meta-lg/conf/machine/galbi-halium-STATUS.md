@@ -42,8 +42,9 @@ models (20 Dec 2026: a recovery zip of 1.1 GB each, with the bumped boot.img).
 
 ## Device tarballs and vendor images
 
-Not published. The recipes take the tarballs from
-`file:///home/herrie/claude-scratch/g2/out/` (`GALBI_HALIUM_DEVICE_TARBALL`):
+The device tarballs are published in the `halium-luneos-20261108` release of
+webOS-ports/halium-images (20 Dec 2026), where the recipes fetch them
+(`GALBI_HALIUM_DEVICE_TARBALL`):
 
 - `halium-luneos-11.0-20261220-2-galbi-d802-halium.tar.bz2`
   (sha256 485a5de8...ce8b)
