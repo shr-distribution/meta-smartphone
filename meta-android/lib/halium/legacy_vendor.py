@@ -281,14 +281,15 @@ FSTAB_SKIP_MOUNTS = {"/", "/system", "/data", "/vendor", "/misc", "/system_ext",
 FSTAB_SKIP_TYPES = {"emmc", "swap", "mtd"}
 
 
-def vendor_mount_map(old, gsi):
+def vendor_mount_map(old, gsi, gsi_dirs=()):
     """Where the partitions an Android 10/11 vendor's own fstab mounts at the root have to go.
 
     Such a vendor keeps its fstab in /system/vendor/etc already, so the root fstab handling of a
     Halium 9 image does not see it, but its mount points are still root directories the old system
     image provided (BOARD_ROOT_EXTRA_FOLDERS) and a plain GSI does not have: mount-android.sh mounts
     at /android<mount point> and skips any it cannot create on the read-only GSI. A mount point the
-    GSI has as a real directory stays; one MOUNT_POINT_MAP knows moves there (/firmware ->
+    GSI has as a real directory stays, and so does one the caller has created in the GSI (gsi_dirs),
+    for a partition a vendor binary opens by its old path; one MOUNT_POINT_MAP knows moves there (/firmware ->
     /vendor/firmware_mnt, which the GSI links /firmware to); any other moves to a directory of the
     same name in the vendor image (/firmware-modem -> /vendor/firmware-modem).
 
@@ -308,7 +309,7 @@ def vendor_mount_map(old, gsi):
             if not dst.startswith("/") or "/" in dst[1:]:
                 continue
             gsi_mode = gsi.stat_mode(dst)
-            if gsi_mode is not None and (gsi_mode & _S_IFMT) == _S_IFDIR:
+            if dst in gsi_dirs or (gsi_mode is not None and (gsi_mode & _S_IFMT) == _S_IFDIR):
                 continue
             moves[dst] = MOUNT_POINT_MAP.get(dst, "/vendor" + dst)
     return moves
@@ -332,6 +333,35 @@ def remap_vendor_fstab(text, moves):
                           lambda m: m.group(1) + moves[fields[1]] + m.group(2), line)
         out.append(line)
     return "\n".join(out) + "\n"
+
+
+def drop_fde_flags(text):
+    """Take the full-disk encryption flags out of an fstab's fs_mgr flags.
+
+    Android 16's libfstab has no FDE left: "forceencrypt=" and "forcefdeorfbe=" are errors, and
+    "encryptable=" is only accepted on a voldmanaged (adoptable storage) entry. One such flag makes
+    it reject the whole file, and vold and every other reader of the default fstab then have none
+    (goyavewifi: encryptable=footer; the LG G2: encryptable=<partition>). An entry left without
+    flags gets "defaults".
+
+    Returns (new_text, [mount points that lost a flag]).
+    """
+    changed = []
+    out = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and not line.lstrip().startswith("#"):
+            flags = fields[4].split(",")
+            adoptable = any(f.startswith("voldmanaged=") for f in flags)
+            kept = [f for f in flags
+                    if not (f.startswith(("forceencrypt=", "forcefdeorfbe="))
+                            or (f.startswith("encryptable=") and not adoptable))]
+            if kept != flags:
+                new = ",".join(kept) or "defaults"
+                line = re.sub(r"^((?:\S+\s+){4})\S+", lambda m: m.group(1) + new, line)
+                changed.append(fields[1])
+        out.append(line)
+    return "\n".join(out) + "\n", changed
 
 
 def adapt_fstab(text):
@@ -585,7 +615,7 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
     #     data in /system/etc/firmware/ath6k/AR6003/hw2.1.1/, and ath6kl asks for
     #     ath6k/AR6003/hw2.1.1/bdata.bin, which the container's ueventd then has to find in
     #     /vendor/firmware/ath6k/... (7 Oct 2026: no wlan0 without it).
-    mount_moves = vendor_mount_map(old, gsi)
+    mount_moves = vendor_mount_map(old, gsi, gsi_dirs)
     moved_fw = []
     linked_fw = []
     for name, mode, uid, gid in _walk(old, "/system/etc/firmware"):
@@ -731,8 +761,12 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             log("egl: %s: %d /system/lib/ paths now /vendor/lib/" % (name, n))
     for host in fstabs:
         text, renamed = adapt_fstab(open(host).read())
+        text, no_fde = drop_fde_flags(text)
         with open(host, "w") as f:
             f.write(text)
+        if no_fde:
+            log("fstab: %s: full-disk encryption flags dropped from %s"
+                % (os.path.basename(host), " ".join(no_fde)))
         for old_dst, new_dst in renamed:
             log("fstab: %s -> %s" % (old_dst, new_dst))
             if old_dst in REAL_DIR_MOUNTS:
@@ -743,15 +777,23 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
                 plan.add(new_dst[len("/vendor"):], _S_IFDIR | 0o755, 0, 0, "dir")
     # An Android 10/11 vendor's own fstab, already in /vendor/etc: its root mount points that the
     # GSI does not have move with vendor_mount_map, and get their directory in the vendor image.
-    if mount_moves:
-        for entry in plan.entries:
-            if entry[4] == "file" and re.match(r"^/etc/fstab\.", entry[0]) and \
-                    entry[5].startswith(os.path.join(stage, "vendor") + os.sep):
-                with open(entry[5]) as f:
-                    text = f.read()
-                with open(entry[5], "w") as f:
-                    f.write(remap_vendor_fstab(text, mount_moves))
+    #     Its full-disk encryption flags go, whether anything moves or not (see drop_fde_flags).
+    for entry in plan.entries:
+        if entry[4] == "file" and re.match(r"^/etc/fstab\.", entry[0]) and \
+                entry[5].startswith(os.path.join(stage, "vendor") + os.sep):
+            with open(entry[5]) as f:
+                text = f.read()
+            if mount_moves:
+                text = remap_vendor_fstab(text, mount_moves)
                 log("fstab: %s: %s" % (entry[0], ", ".join("%s -> %s" % m for m in sorted(mount_moves.items()))))
+            new_text, no_fde = drop_fde_flags(text)
+            if no_fde:
+                text = new_text
+                log("fstab: %s: full-disk encryption flags dropped from %s" % (entry[0], " ".join(no_fde)))
+            if mount_moves or no_fde:
+                with open(entry[5], "w") as f:
+                    f.write(text)
+    if mount_moves:
         for new_dst in sorted(set(mount_moves.values())):
             if new_dst.startswith("/vendor/") and new_dst[len("/vendor"):] not in plan.paths:
                 plan.add(new_dst[len("/vendor"):], _S_IFDIR | 0o755, 0, 0, "dir")
