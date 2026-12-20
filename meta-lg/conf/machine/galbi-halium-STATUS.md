@@ -116,10 +116,8 @@ of this branch's own (a symbol exported twice, the LGE Bluetooth board support
 made independent of `CONFIG_BT`, a section mismatch in `pm-boot`). The
 configuration is `lineageos_<model>_defconfig` plus `luneos.cfg`.
 
-**The branch is not on github.com/shr-distribution/linux yet.** It exists in
-`~/claude-scratch/g2/kernel`; until it is pushed the recipe's `SRC_URI` cannot
-be fetched, and the builds so far used a `SRC_URI:pn-linux-lg-galbi-halium`
-override to that clone (`~/claude-scratch/g2/oe/conf/local.conf`).
+The branch is on github.com/shr-distribution/linux at f60af9f964da (pushed
+20 Dec 2026); the recipe fetches, unpacks and patches from there.
 
 Boot image, checked with `bootimg-check.py` for both models: header version 0
 with the QCDT table (three device trees: board revisions 0, 0x20000, 0x20002;
