@@ -13,3 +13,11 @@
 # sys.init.updatable_crashing=1. It has never run under LuneOS, so stubbing
 # it only stops the loop. Restarted on death - so the sleeping stub.
 vendor/bin/modem_ml_svc_sit
+
+# USB gadget HAL (vendor.usb-gadget-hal, class hal). It aborts in its
+# constructor on every boot (SIGABRT in UsbGadget::UsbGadget(), 20 Dec 2026, on
+# the Android 17 system image) and init does not start it again; why it aborts
+# was not found out. LuneOS sets the USB gadget up itself, on the host,
+# so nothing asks the HAL for anything. Stubbed for the core dump it leaves on
+# each boot.
+vendor/bin/hw/android.hardware.usb.gadget-service
