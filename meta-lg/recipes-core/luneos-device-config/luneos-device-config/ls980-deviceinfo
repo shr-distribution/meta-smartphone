@@ -1,0 +1,55 @@
+# Tier 1 adaptation for the LG G2 LS980 (Sprint) (galbi-ls980-halium: board galbi, MSM8974).
+# Nothing here has been run on the phone.
+#
+# Only what cannot be derived belongs here. The codename is the directory name;
+# luneos-device-config reads ro.product.vendor.device first, which the LineageOS
+# 18.1 vendor this machine runs sets to ls980 (read from its vendor build.prop).
+
+# A 5.2" 1080x1920 panel: sqrt(1080^2 + 1920^2) / 5.2 = 423.6 ppi, from the
+# nominal diagonal. Not LineageOS' 480 (ro.sf.lcd_density), Android's bucket.
+deviceinfo_display_dpi="424"
+
+# The GPU is an Adreno 330 behind /vendor/lib/egl/lib{EGL,GLESv1_CM,GLESv2}_adreno.so,
+# which the EGL loader finds for ro.hardware.egl=adreno (the vendor build.prop
+# carries that property).
+deviceinfo_hardware_egl="adreno"
+
+# The vendor runs its own composer service (vendor.hwcomposer-2-1), which has the
+# hwcomposer HAL open. Without this the compositor takes the libhybris v11 route
+# and opens the hwc1 module (hwcomposer.msm8974.so) a second time itself, which
+# aborted the compositor on the SM-T520, mp01 and radon, whose vendors are built
+# the same way.
+deviceinfo_force_hwc2="1"
+
+# vendor.wifi_hal_legacy starts the vendor wpa_supplicant, which takes wlan0 away
+# from the host's wpa_supplicant that connman talks to (found on the SM-T520, whose
+# Android 11 vendor ships the same legacy Wi-Fi HAL). LuneOS drives Wi-Fi from the host.
+#
+# vendor_flash_recovery is the vendor's install-recovery.sh, which writes its own
+# recovery.img over the recovery partition when persist.vendor.recovery_update is
+# true. Off by default; skipped so that nothing in the container can ever replace
+# the recovery the user installed LuneOS with.
+deviceinfo_android_skip_services="vendor.wifi_hal_legacy vendor_flash_recovery"
+
+# The pack's rating: LineageOS g2-common's power_profile.xml battery.capacity,
+# 3000 mAh. Whether the fuel gauge exports a full-charge capacity of its own has
+# not been read on a phone; if it does, drop these two.
+deviceinfo_battery_full_capacity_mah="3000"
+deviceinfo_battery_design_capacity_mah="3000"
+
+# Deliberately absent, because no value could be read yet:
+#
+#   deviceinfo_binder_slots, deviceinfo_binder_radio_interface
+#       the vendor manifest declares IRadio 1.1 on slot1 (LineageOS 18.1's rild
+#       over libril-qc-qmi-1.so); left to 40-ofono-binder to look up until a
+#       phone shows what registers.
+#
+#   deviceinfo_binder_allow_data_req
+#       the Nexus 5, with the same SoC and a qcril of the same generation, needs
+#       "off"; to be checked with a SIM.
+#
+#   deviceinfo_touchscreen_wake_gesture_path
+#       the kernel has LG's knock-on code; the sysfs switch was not looked up.
+#
+#   deviceinfo_camera_back_rotation, deviceinfo_camera_front_rotation
+#       to be measured with the Camera app.

@@ -1,0 +1,12 @@
+# mpdecision (Qualcomm's CPU hotplug daemon, a blob) calls android_atomic_acquire_load and the rest of
+# libcutils' old atomic API, which libcutils has not had for years. LineageOS loads libshim_atomic.so next
+# to it through its linker (TARGET_LD_SHIM_LIBS "/system/vendor/bin/mpdecision|libshim_atomic.so"); the
+# Android 16 linker has no such table, and halium-legacy-vendor only adds shims to libraries, so the
+# shim is preloaded here. Same definition as init.g2.rc's plus the preload; "zz-" sorts this after it.
+service mpdecision /vendor/bin/mpdecision --avg_comp
+    override
+    class late_start
+    user root
+    group root system readproc
+    disabled
+    setenv LD_PRELOAD /vendor/lib/libshim_atomic.so

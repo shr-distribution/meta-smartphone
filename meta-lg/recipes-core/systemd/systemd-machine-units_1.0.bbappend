@@ -9,6 +9,7 @@ S:mako = "${UNPACKDIR}"
 S:hammerhead = "${UNPACKDIR}"
 S:hammerhead-halium = "${UNPACKDIR}"
 S:mako-halium = "${UNPACKDIR}"
+S:galbi-halium = "${UNPACKDIR}"
 
 # ofono drop-ins (hammerhead-halium's ofono-settle.conf, mako-halium's ofono-wait-rild.conf). The base
 # recipe packages only the units themselves, so without this do_package failed with "installed but not
@@ -173,3 +174,19 @@ do_install:append:bullhead-halium() {
 
 FILES:${PN}:append:bullhead-halium = " ${systemd_unitdir}/system/sensorfwd.service.d ${systemd_unitdir}/system/wam-maps-capture.service ${bindir}/wam-maps-capture.sh ${sysconfdir}/webruntime/no-low-4gb-reservation ${sysconfdir}/android-host-apexes"
 SYSTEMD_SERVICE:${PN}:append:bullhead-halium = " wam-maps-capture.service"
+
+
+# LG G2 (galbi-d802-halium and galbi-ls980-halium, which both carry the galbi-halium override; the files
+# are in the galbi-halium directory, found through it). Wi-Fi needs no unit: bcmdhd is built into the
+# kernel. Bluetooth goes through the vendor's HAL service and bluebinder.
+SRC_URI:append:galbi-halium = " file://android-host-apexes file://60-galbi-loop-noprobe.rules"
+
+do_install:append:galbi-halium() {
+    # As on the Nexus 5: libdroidmedia (gst-droid, on the host) links the media APEXes' codec libraries.
+    install -d ${D}${sysconfdir}
+    install -m 0644 ${UNPACKDIR}/android-host-apexes ${D}${sysconfdir}/android-host-apexes
+    install -d ${D}${nonarch_base_libdir}/udev/rules.d
+    install -m 0644 ${UNPACKDIR}/60-galbi-loop-noprobe.rules ${D}${nonarch_base_libdir}/udev/rules.d/
+}
+
+FILES:${PN}:append:galbi-halium = " ${sysconfdir}/android-host-apexes ${nonarch_base_libdir}/udev/rules.d/60-galbi-loop-noprobe.rules"
