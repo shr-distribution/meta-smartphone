@@ -18,3 +18,17 @@
 # flags_health_check. LuneOS does not use the port half (role switching) either.
 # class hal, restart-on-death - so the sleeping stub, not the exiting one.
 vendor/bin/hw/android.hardware.usb@1.3-service.gs101
+
+# Google's Shannon modem-logging helper. init runs it as six oneshot services
+# (modem_logging_start, _stop, _enabled_change, _configure_shannon_dm,
+# _configure_shannon_app, _update_header) from triggers on the
+# vendor.sys.modem.logging.* properties, and each one waits for
+# vendor.samsung_slsi.telephony.hardware.oemservice@1.0::IOemService/dm0,
+# which only DM-daemon (/vendor/bin/dmd) serves. luneos-device-config stops
+# DM-daemon on bluejay (deviceinfo_android_stop_services), and the triggers
+# keep firing after that, up to 41 s into boot: six helpers then waited
+# forever, and hwservicemanager asked init to start dm0 about six times a
+# second: 8259 journal lines in the first 23 minutes after boot (20 Dec 2026,
+# Android 16 vendor on the Android 17 GSI). The helpers only manage modem
+# logs, which LuneOS does not collect. Oneshot, so the exiting stub.
+vendor/bin/modem_logging_control exit
