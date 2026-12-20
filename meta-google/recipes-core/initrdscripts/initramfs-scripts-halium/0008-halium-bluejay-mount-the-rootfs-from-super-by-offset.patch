@@ -1,0 +1,59 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sun, 20 Dec 2026 19:45:42 +0100
+Subject: [PATCH] halium: bluejay: mount the rootfs from super by raw offset
+
+On bluejay (Pixel 6a) the LuneOS rootfs lives in a logical partition
+(luneos_a) inside the dynamic "super" partition, so that a fastboot
+flashing lock/unlock wipe of userdata no longer destroys it. The
+initramfs cannot map super logical partitions - it has no dmsetup and no
+parse-android-dynparts - so /dev/mapper/dynpart-* never appears.
+
+luneos_a is a single contiguous extent, so there is no need to parse the
+super metadata: loop-mount it straight from the super block device at its
+byte offset with the losetup busybox already provides. A new systempart=
+form carries the geometry: systempart=super-offset:<offset>:<size>. Only
+the offset is needed; the ext4 superblock bounds the filesystem, so no
+--sizelimit (which busybox losetup lacks anyway) is required.
+
+The case is inert unless systempart=super-offset: is given, so no other
+target is affected.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ scripts/halium | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+), 0 deletions(-)
+
+diff --git a/scripts/halium b/scripts/halium
+index b0bc3dd..6ab5e25 100644
+--- a/scripts/halium
++++ b/scripts/halium
+@@ -602,6 +602,28 @@ mountroot() {
+ 		done
+ 	fi
+ 
++	# bluejay: the rootfs (luneos_a) lives in a dynamic "super" logical
++	# partition. The initramfs cannot map super (no dmsetup/parse-android-dynparts),
++	# but the partition is a single contiguous extent, so loop-mount it from super
++	# by raw offset. Directive: systempart=super-offset:<offset_bytes>:<size_bytes>
++	case "$_syspart" in
++	super-offset:*)
++		_so_off=$(echo "$_syspart" | cut -d: -f2)
++		_super=/dev/disk/by-partlabel/super
++		[ -b "$_super" ] || _super=/dev/sda26
++		_loop=$(losetup -f)
++		[ -b "$_loop" ] || _loop=/dev/loop0
++		tell_kmsg "super-offset: mapping luneos_a from $_super off=$_so_off via $_loop"
++		# busybox losetup: -o OFFSET <loopdev> <file>; no --sizelimit (ext4 superblock bounds the fs)
++		if losetup -o "$_so_off" "$_loop" "$_super" 2>/dev/kmsg; then
++			tell_kmsg "super-offset: luneos_a mapped to $_loop"
++			_syspart="$_loop"
++		else
++			tell_kmsg "super-offset: losetup FAILED for $_super"
++		fi
++		;;
++	esac
++
+ 	identify_boot_mode
+ 	identify_file_layout
+ 

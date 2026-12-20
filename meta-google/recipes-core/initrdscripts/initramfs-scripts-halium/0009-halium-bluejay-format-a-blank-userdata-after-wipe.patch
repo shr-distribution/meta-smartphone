@@ -1,0 +1,74 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sun, 20 Dec 2026 19:45:42 +0100
+Subject: [PATCH] halium: bluejay: format a blank userdata after a flashing wipe
+
+fastboot flashing lock and unlock erase userdata to a blank partition,
+and LuneOS has no step that reformats it: the install flow flashes a
+prebuilt ext4 userdata image instead, and the initramfs ships only
+mkfs.vfat. So after a lock or unlock the data partition has no
+filesystem, /data cannot be mounted, and the boot hangs after adbd comes
+up (seen as an endless logo).
+
+When the rootfs is in super (systempart=super-offset:, i.e. userdata is
+pure data that is safe to recreate) and the data partition has no
+filesystem, make an ext4 one so the device heals itself after a wipe.
+The initramfs has no mke2fs of its own, so borrow the one in the rootfs:
+loop-mount luneos_a from super read-only and run its mke2fs through its
+own dynamic loader. This runs before the userdata fsck and mount.
+
+Gated on systempart=super-offset: and on the partition being genuinely
+empty, so it is inert on every other target and never touches a
+formatted userdata.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ scripts/halium | 35 +++++++++++++++++++++++++++++++++++
+ 1 file changed, 35 insertions(+), 0 deletions(-)
+
+diff --git a/scripts/halium b/scripts/halium
+index 6ab5e25..072c5d6 100644
+--- a/scripts/halium
++++ b/scripts/halium
+@@ -552,6 +552,41 @@ mountroot() {
+ 		halium_panic "Couldn't find data partition."
+ 	fi
+ 
++	# bluejay self-heal: `fastboot flashing lock/unlock` blanks userdata, and
++	# LuneOS has no installer step to reformat it (the install flow flashes a
++	# prebuilt ext4 image instead). A blank data partition would then hang the
++	# boot. When the rootfs lives in super (systempart=super-offset:) AND the
++	# data partition has no filesystem, borrow the rootfs's own mke2fs to make
++	# an ext4 one so the device recovers after a lock/wipe. Gated on the
++	# super-offset directive, so it is inert on every other target.
++	if grep -q 'systempart=super-offset:' /proc/cmdline && \
++	   [ -z "$(blkid $path -o value -s TYPE 2>/dev/null)" ]; then
++		_fmt_off=
++		for x in $(cat /proc/cmdline); do
++			case ${x} in
++			systempart=super-offset:*) _fmt_off=$(echo "$x" | cut -d: -f2) ;;
++			esac
++		done
++		_fmt_super=/dev/disk/by-partlabel/super
++		[ -b "$_fmt_super" ] || _fmt_super=/dev/sda26
++		_fmt_loop=$(losetup -f)
++		[ -b "$_fmt_loop" ] || _fmt_loop=/dev/loop7
++		if [ -n "$_fmt_off" ] && losetup -o "$_fmt_off" "$_fmt_loop" "$_fmt_super" 2>/dev/kmsg; then
++			mkdir -p /fmt-rootfs
++			if mount -o ro "$_fmt_loop" /fmt-rootfs 2>/dev/kmsg; then
++				tell_kmsg "userdata ($path) has no filesystem (post-wipe) - formatting ext4 via rootfs mke2fs"
++				MKE2FS_CONFIG=/fmt-rootfs/etc/mke2fs.conf \
++				/fmt-rootfs/lib/ld-linux-aarch64.so.1 \
++					--library-path /fmt-rootfs/usr/lib:/fmt-rootfs/lib \
++					/fmt-rootfs/usr/sbin/mke2fs.e2fsprogs -F -q -t ext4 -L userdata "$path" 2>/dev/kmsg \
++					&& tell_kmsg "userdata formatted ok" \
++					|| tell_kmsg "userdata format FAILED"
++				umount /fmt-rootfs
++			fi
++			losetup -d "$_fmt_loop" 2>/dev/null
++		fi
++	fi
++
+ 	tell_kmsg "checking filesystem integrity for the userdata partition"
+ 	# Mounting and umounting first, let the kernel handle the journal and
+ 	# orphaned inodes (faster than e2fsck). Then, just run e2fsck forcing -y.
