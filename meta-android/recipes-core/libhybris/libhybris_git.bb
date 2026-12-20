@@ -14,7 +14,7 @@ LIC_FILES_CHKSUM = "file://../LICENSE.Apache2;md5=3b83ef96387f14655fc854ddc3c6bd
 # vendor blobs from Android 9 to 16 sit on top of it, in the same branch.
 SRCREV = "92b4e618cef0b26f38226d1ed00f8a18f853fa03"
 PV = "0.1.0+git"
-PR = "r15"
+PR = "r16"
 PE = "1"
 
 SRC_URI = "git://github.com/webOS-ports/libhybris;branch=herrie/android16-tls;protocol=https \
@@ -24,6 +24,7 @@ SRC_URI = "git://github.com/webOS-ports/libhybris;branch=herrie/android16-tls;pr
     file://0004-hwcomposer-window-allow-leaving-out-GRALLOC_USAGE_HW_FB.patch \
     file://0005-linker-fall-back-only-to-a-mounted-VNDK-APEX.patch \
     file://0006-hwcomposer-window-ask-for-GRALLOC_USAGE_HW_RENDER.patch \
+    file://0007-properties-do-not-ask-init-for-a-property-from-Andro.patch \
 "
 
 S = "${UNPACKDIR}/${BB_GIT_DEFAULT_DESTSUFFIX}/hybris"
