@@ -102,7 +102,7 @@ PV = "${HALIUM_LUNEOS_GSI_PV}"
 # NB: the GSI's VNDK level has to match the vendor it runs against, and the
 # default here now assumes the Treble arrangement - stock Android 12L flashed on
 # the phone, its own /vendor mounted by mount_device_vendor(), and dynamic
-# partition support in mount-android.sh. A 16.0 GSI on an Android 9 vendor will
+# partition support in mount-android.sh. That GSI on an Android 9 vendor will
 # not boot. Whatever generation is pinned here, sargo.conf's
 # PREFERRED_VERSION_android-headers-halium has to track it, not the vendor:
 # libhybris gates its per-generation support on ANDROID_VERSION_MAJOR from

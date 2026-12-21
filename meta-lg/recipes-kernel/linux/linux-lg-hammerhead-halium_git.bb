@@ -27,7 +27,7 @@ inherit kernel_android
 # moves the unpacked tree there when the recipe points S somewhere else.
 S = "${UNPACKDIR}/${BP}"
 
-# The topic branch is hammerhead/3.4/halium-9.0 plus what running the 16.0 GSI needs (see
+# The topic branch is hammerhead/3.4/halium-9.0 plus what running the GSI needs (see
 # android-system-image-legacy-gsi.inc), carried as commits instead of recipe patches:
 #
 #  - the five loop driver fixes that mako/3.4/halium-9.0 carries and this tree lacked

@@ -52,7 +52,7 @@ TISSOT_DEVICE_TARBALL ?= "halium-luneos-9.0-${TISSOT_DEVICE_PV}-tissot.tar.bz2"
 
 # Device-agnostic halium_arm64 build.
 #
-# This is the 16.0 GSI, not a 9.0 one, and the vendor it has to serve is Android
+# This is the shared GSI, not a 9.0 one, and the vendor it has to serve is Android
 # 9 (VNDK 28, vendor manifest target-level="2"). That works because the GSI now
 # ships VNDK snapshots 27 through 34 - see PRODUCT_EXTRA_VNDK_VERSIONS in
 # device/halium/halium_arm64/device.mk - so /apex/com.android.vndk.v28 is

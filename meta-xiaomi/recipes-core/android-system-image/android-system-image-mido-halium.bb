@@ -53,7 +53,7 @@ MIDO_DEVICE_RELEASE ?= "${MIDO_DEVICE_TARBALL}"
 
 # Device-agnostic halium_arm64 build.
 #
-# This is the 16.0 GSI, not a 9.0 one, and the vendor it has to serve is Android
+# This is the shared GSI, not a 9.0 one, and the vendor it has to serve is Android
 # 9 (VNDK 28). That works because the GSI ships VNDK snapshots 27 through 34 -
 # see PRODUCT_EXTRA_VNDK_VERSIONS in device/halium/halium_arm64/device.mk - so
 # /apex/com.android.vndk.v28 is present for mido's vendor to link against.

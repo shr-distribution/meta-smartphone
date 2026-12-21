@@ -1,4 +1,4 @@
-# The Android 9 services a pre-Treble Halium 9 vendor needs under the 16.0 GSI.
+# The Android 9 services a pre-Treble Halium 9 vendor needs under the GSI.
 #
 # A monolithic Halium 9 build never ran its HIDL HALs as services of their own (hybris loaded the legacy
 # HAL modules in process), and the Android 16 userspace expects services. These are the A9 tree's own

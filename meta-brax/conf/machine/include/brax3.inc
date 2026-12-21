@@ -3,7 +3,7 @@
 #
 # The BraX3, Brax Technologies, MediaTek Dimensity 6300 (MT6835). Same shape
 # as q25.conf and mp01.conf: these machines exist to build the *boot images*.
-# The rootfs comes from halium-arm64 and the GSI (Halium 16.0, halium_arm64)
+# The rootfs comes from halium-arm64 and the GSI (halium_arm64)
 # is chosen at install time.
 #
 #   MACHINE=brax3 bitbake luneos-bootimg-gki        boot-, init_boot- and

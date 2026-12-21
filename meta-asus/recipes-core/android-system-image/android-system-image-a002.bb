@@ -3,7 +3,7 @@ require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "a002"
 
-# The Zenfone AR runs the device-agnostic arm64 16.0 GSI as its Android system,
+# The Zenfone AR runs the device-agnostic arm64 GSI as its Android system,
 # paired with a vendor.img built from the stock Nougat /vendor. Unlike tissot
 # there is no device (own Halium 9) build: the stock ROM is Android 7.0 only and
 # there is no LineageOS tree for this phone, so the GSI is the only system.img

@@ -11,7 +11,7 @@ PV = "${HALIUM_LUNEOS_GSI_PV}"
 # whose packaging says so in its name (radon-vendor-32) and whose adaptation
 # metapackage depends on adaptation-hybris-api32-phone. That means VNDK 32.
 #
-# The stock halium_arm64 16.0 GSI already ships prebuilts/vndk v31 through
+# The stock halium_arm64 GSI already ships prebuilts/vndk v31 through
 # v34, so com.android.vndk.v32 is present as built and an api32 vendor is
 # served directly. This is the easy case: mindphone needed a whole v30 snapshot
 # ported into the 16.0 tree because 16 ships nothing below v31, and athena got

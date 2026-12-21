@@ -358,7 +358,7 @@ pkg_postinst:${PN}() {
     fi
 }
 
-# Android property overrides for the Halium 16 GSI itself, bind-mounted over its
+# Android property overrides for the Halium GSI itself, bind-mounted over its
 # /system/etc/prop.halium by lxc-config: bpf.progs_loaded, which the GSI never
 # sets and every Pixel Android 17 health HAL waits for (no sound, stalled
 # sensors without it). See the file.

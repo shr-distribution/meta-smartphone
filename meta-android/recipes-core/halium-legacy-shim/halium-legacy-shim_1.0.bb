@@ -1,7 +1,7 @@
 SUMMARY = "Symbols old vendor libraries expect from the full libbinder and libmedia"
 DESCRIPTION = "A freestanding shared library that halium-legacy-vendor adds as a dependency of the \
 Android 9/11 framework copies a legacy vendor brings along, so that they load against the VNDK snapshot \
-of the 16.0 GSI."
+of the GSI."
 LICENSE = "Apache-2.0"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/Apache-2.0;md5=89aea4e17d99a7cacdbeed46a0096b10"
 

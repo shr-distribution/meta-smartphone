@@ -22,7 +22,7 @@ COMPATIBLE_MACHINE = "^a3-2015-halium$"
 # device tarball below.
 HALIUM_LEGACY_VENDOR_SHA256 = "197ce2bcb1093ab5e1fdf99f6be509748fab721cd8a5e7bbbc797caa00e85636"
 
-# The 32-bit 16.0 GSI (halium-luneos-gsi.inc), as it is
+# The 32-bit GSI (halium-luneos-gsi.inc), as it is
 # published, on a vendor that comes from vlw's LineageOS 18.1 trees for the Galaxy A3 (2015)
 # (github.com/vlw: android_device_samsung_a3lte, android_device_samsung_msm8916-common,
 # proprietary_vendor_samsung, branch lineage-18.1).

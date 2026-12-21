@@ -4,7 +4,7 @@ require recipes-core/android-system-image/android-system-image-legacy-a9-shim.in
 
 COMPATIBLE_MACHINE = "^flo-halium$"
 
-# The 32-bit 16.0 GSI (HALIUM_LUNEOS_GSI_* in android-system-image-legacy-gsi.inc) on the
+# The 32-bit GSI (HALIUM_LUNEOS_GSI_* in android-system-image-legacy-gsi.inc) on the
 # vendor of the LineageOS 18.1 build for the Nexus 7 (2013) Wi-Fi, flox, as published by its
 # maintainer (github.com/ods-releases/flox, lineage-18.1-20260923-UNOFFICIAL-flox.zip). Nothing
 # of it is built here: that zip's system and vendor images are the input.

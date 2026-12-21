@@ -51,7 +51,7 @@ MACHINE_DISPLAY_PPI = "424"
 
 # The vendor is the one of LineageOS 18.1 (Android 11, VNDK 30), made
 # Treble-shaped by classes/halium-legacy-vendor.bbclass, and paired with the
-# 16.0 GSI. The headers follow the GSI, not the vendor, as on the other
+# GSI. The headers follow the GSI, not the vendor, as on the other
 # 32-bit machines.
 PREFERRED_VERSION_android-headers-halium = "16.0%"
 VIRTUAL-RUNTIME_android-system-image = "android-system-image-${MACHINE}"

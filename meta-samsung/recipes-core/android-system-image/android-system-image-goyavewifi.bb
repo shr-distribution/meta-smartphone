@@ -22,7 +22,7 @@ HALIUM_LEGACY_VENDOR_SHA256 = "2dbf8044bf524b956886832a809bed765f184f6e39116b103
 
 COMPATIBLE_MACHINE = "^goyavewifi$"
 
-# The 32-bit 16.0 GSI, on a vendor built from the LineageOS 16.0 (Android 9, VNDK 28) trees of the tablet
+# The 32-bit GSI, on a vendor built from the LineageOS 16.0 (Android 9, VNDK 28) trees of the tablet
 # (github.com/sc8830-Bringup, branches lineage-16.0: android_device_samsung_goyavewifi, ..._scx35-common,
 # android_vendor_samsung_goyavewifi, android_hardware_sprd and android_kernel_samsung_sc8330; scx30g-common only has
 # lineage-15.1 there, and device/samsung/sprd-common is Vuhased's lineage-15.1-wip fork).
