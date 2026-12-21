@@ -8,7 +8,7 @@ COMPATIBLE_MACHINE = "hammerhead-halium"
 HALIUM_LEGACY_VENDOR_SHA256 = "64514a42ec48d08ca99cedbb890062a5dc3954d5cc5f52b3c3464a31b57a61b3"
 
 # The /vendor/bin/.version below needs a GSI whose linkerconfig turns on enable.target.sdk.version for the
-# vendor section, 20261108-1 or later; the shared version (halium-luneos-gsi-16.inc) is. The vendor image
+# vendor section, 20261108-1 or later; the shared version (halium-luneos-gsi.inc) is. The vendor image
 # stays in the halium-luneos-20261108 release it was published in: later GSIs do not change what it is
 # derived from.
 HALIUM_LEGACY_VENDOR_URL = "https://github.com/webOS-ports/halium-images/releases/download/halium-luneos-20261108/${MACHINE}-vendor.img"

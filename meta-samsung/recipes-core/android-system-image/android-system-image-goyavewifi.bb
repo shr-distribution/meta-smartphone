@@ -1,6 +1,6 @@
 require recipes-core/android-system-image/android-system-image-legacy-gsi.inc
 
-# The 32-bit GSI every device shares (halium-luneos-gsi-16.inc). It needs 20261008-3 or later (see
+# The 32-bit GSI every device shares (halium-luneos-gsi.inc). It needs 20261008-3 or later (see
 # android-system-image-a3-2015-halium.bb): the sphal namespace links libbinder.so and libui.so from the VNDK
 # APEX, which a vendor's gralloc needs.
 # 20261017-1 is 20261008-3 with droidmedia's buffer and codec fixes (the only file that differs) and 512 free

@@ -4,7 +4,7 @@ require recipes-core/android-system-image/android-system-image-legacy-a9-shim.in
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/android-system-image-galbi-halium:"
 
-# The LG G2 (board galbi, MSM8974) on the 32-bit 16.0 GSI every device shares (halium-luneos-gsi-16.inc),
+# The LG G2 (board galbi, MSM8974) on the 32-bit 16.0 GSI every device shares (halium-luneos-gsi.inc),
 # with a vendor image halium-legacy-vendor makes from a LineageOS 18.1 build of the model. Shared by the
 # recipes of the models (android-system-image-galbi-<model>-halium.bb), which set GALBI_MODEL and the
 # device tarball: the models differ in their modem, NFC chip and sensor configuration, all of which is

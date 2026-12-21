@@ -1,5 +1,5 @@
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "mido-halium"
 
@@ -62,10 +62,10 @@ MIDO_DEVICE_RELEASE ?= "${MIDO_DEVICE_TARBALL}"
 #
 # Newer halium-images releases are tagged by date and carry several artefacts
 # per release, so the tag and the asset are named separately.
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
-MIDO_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI16_RELEASE}"
-MIDO_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI16_TARBALL}"
-MIDO_GSI_SHA256 ?= "${HALIUM_LUNEOS_GSI16_SHA256}"
+PV = "${HALIUM_LUNEOS_GSI_PV}"
+MIDO_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI_RELEASE}"
+MIDO_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI_TARBALL}"
+MIDO_GSI_SHA256 ?= "${HALIUM_LUNEOS_GSI_SHA256}"
 
 SRC_URI = "\
     https://github.com/webOS-ports/halium-images/releases/download/${MIDO_GSI_RELEASE}/${MIDO_GSI_TARBALL};name=gsi;subdir=gsi \

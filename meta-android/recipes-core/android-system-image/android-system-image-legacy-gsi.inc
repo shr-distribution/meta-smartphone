@@ -1,4 +1,4 @@
-# The 16.0 GSI on a device whose Halium 9 build predates Treble.
+# The GSI on a device whose Halium 9 build predates Treble.
 #
 # hammerhead, mako and tenderloin never had a /vendor partition, and their
 # Halium 9 builds are one monolithic system.img with the vendor payload under
@@ -16,7 +16,7 @@
 #   HALIUM_LEGACY_INIT_FILES                                  its init and ueventd scripts
 #   HALIUM_LEGACY_VENDOR_SHA256                               the sha256 of its published vendor image, if any
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 inherit halium-legacy-vendor
 
@@ -28,10 +28,10 @@ inherit halium-legacy-vendor
 # libui.so from the VNDK 28 APEX: the TouchPad's gralloc.msm8660.so needs them, and without
 # them media.swcodec aborts and every libdroidmedia (gst-droid) client waits for ever.
 # 20261116-1 is the first version shared with every other device; the version comes from
-# halium-luneos-gsi-16.inc like everyone else's.
-HALIUM_LUNEOS_GSI16_ARCH = "halium_arm"
+# halium-luneos-gsi.inc like everyone else's.
+HALIUM_LUNEOS_GSI_ARCH = "halium_arm"
 
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
+PV = "${HALIUM_LUNEOS_GSI_PV}"
 
 # A device whose vendor image is published next to the GSI, as <machine>-vendor.img in the same
 # release, sets HALIUM_LEGACY_VENDOR_SHA256: the image is then fetched and installed as it is, with the
@@ -41,18 +41,18 @@ PV = "${HALIUM_LUNEOS_GSI16_PV}"
 # (HALIUM_LEGACY_GSI_AUTODETECT = "0", no GSI files, links, directories or pruning), or the GSI it gets
 # is not the one the image was made against.
 HALIUM_LEGACY_VENDOR_SHA256 ?= ""
-HALIUM_LEGACY_VENDOR_URL ?= "https://github.com/webOS-ports/halium-images/releases/download/${HALIUM_LUNEOS_GSI16_RELEASE}/${MACHINE}-vendor.img"
+HALIUM_LEGACY_VENDOR_URL ?= "https://github.com/webOS-ports/halium-images/releases/download/${HALIUM_LUNEOS_GSI_RELEASE}/${MACHINE}-vendor.img"
 HALIUM_LEGACY_PREBUILT = "${@'1' if d.getVar('HALIUM_LEGACY_VENDOR_SHA256') else '0'}"
 
 # The release asset name carries no version, so the download is named after the GSI it was made against;
 # otherwise the next release's image would collide with this one in DL_DIR.
 SRC_URI = " \
-    ${HALIUM_LUNEOS_GSI16_URL};name=gsi;subdir=gsi \
-    ${@'${HALIUM_LEGACY_VENDOR_URL};name=vendor;subdir=prebuilt;downloadfilename=${MACHINE}-vendor-${HALIUM_LUNEOS_GSI16_PV}.img' \
+    ${HALIUM_LUNEOS_GSI_URL};name=gsi;subdir=gsi \
+    ${@'${HALIUM_LEGACY_VENDOR_URL};name=vendor;subdir=prebuilt;downloadfilename=${MACHINE}-vendor-${HALIUM_LUNEOS_GSI_PV}.img' \
        if d.getVar('HALIUM_LEGACY_PREBUILT') == '1' else \
        '${HALIUM_LEGACY_DEVICE_URL};name=device;subdir=device'} \
 "
-SRC_URI[gsi.sha256sum] = "${HALIUM_LUNEOS_GSI16_SHA256}"
+SRC_URI[gsi.sha256sum] = "${HALIUM_LUNEOS_GSI_SHA256}"
 SRC_URI[device.sha256sum] = "${HALIUM_LEGACY_DEVICE_SHA256}"
 SRC_URI[vendor.sha256sum] = "${HALIUM_LEGACY_VENDOR_SHA256}"
 
@@ -74,7 +74,7 @@ python () {
 # Puts the fetched images where do_install of android-system-image.inc takes them from.
 do_halium_legacy_prebuilt() {
     cp ${UNPACKDIR}/gsi/system.img ${UNPACKDIR}/system.img
-    cp ${UNPACKDIR}/prebuilt/${MACHINE}-vendor-${HALIUM_LUNEOS_GSI16_PV}.img ${UNPACKDIR}/vendor.img
+    cp ${UNPACKDIR}/prebuilt/${MACHINE}-vendor-${HALIUM_LUNEOS_GSI_PV}.img ${UNPACKDIR}/vendor.img
 }
 
 # For Android 9+, it's highly recommended to use a rootfs system image

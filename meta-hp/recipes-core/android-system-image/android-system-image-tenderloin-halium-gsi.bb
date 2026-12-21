@@ -13,7 +13,7 @@ COMPATIBLE_MACHINE = "tenderloin-halium"
 # 20261017-1 is 20261008-3 with droidmedia's buffer and codec fixes (the only file that differs) and 512 free
 # inodes instead of 64. The vendor image below, made against 20261008-3, stays: a vendor image derived against
 # either GSI has the same contents (checked on the TouchPad).
-# It now takes the version every device shares (halium-luneos-gsi-16.inc); the vendor image stays in
+# It now takes the version every device shares (halium-luneos-gsi.inc); the vendor image stays in
 # the halium-luneos-20261005 release it was published in.
 HALIUM_LEGACY_VENDOR_URL = "https://github.com/webOS-ports/halium-images/releases/download/halium-luneos-20261005/${MACHINE}-vendor.img"
 

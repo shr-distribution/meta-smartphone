@@ -1,9 +1,9 @@
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "radon"
 
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
+PV = "${HALIUM_LUNEOS_GSI_PV}"
 
 # 64-bit GSI, and no VNDK work of any kind is needed here.
 #
@@ -18,10 +18,10 @@ PV = "${HALIUM_LUNEOS_GSI16_PV}"
 # away with an Android 15 vendor that has no VNDK at all. radon lands neatly
 # inside the range the tree already covers.
 #
-# Release, tarball and checksum come from halium-luneos-gsi-16.inc so every
+# Release, tarball and checksum come from halium-luneos-gsi.inc so every
 # arm64 port moves together - see the header there for what the drift cost.
-SRC_URI = "${HALIUM_LUNEOS_GSI16_URL}"
-SRC_URI[sha256sum] = "${HALIUM_LUNEOS_GSI16_SHA256}"
+SRC_URI = "${HALIUM_LUNEOS_GSI_URL}"
+SRC_URI[sha256sum] = "${HALIUM_LUNEOS_GSI_SHA256}"
 
 # For Android 9+, it's highly recommended to use a rootfs system image.
 #

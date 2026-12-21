@@ -1,5 +1,5 @@
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "a002"
 
@@ -16,11 +16,11 @@ COMPATIBLE_MACHINE = "a002"
 # ril ...). It is a raw ext4 image published next to the GSI, not derived here
 # from a monolithic system.img the way bullhead's is.
 
-# The arm64 GSI (halium_arm64), from halium-luneos-gsi-16.inc.
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
-A002_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI16_RELEASE}"
-A002_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI16_TARBALL}"
-A002_GSI_SHA256  ?= "${HALIUM_LUNEOS_GSI16_SHA256}"
+# The arm64 GSI (halium_arm64), from halium-luneos-gsi.inc.
+PV = "${HALIUM_LUNEOS_GSI_PV}"
+A002_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI_RELEASE}"
+A002_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI_TARBALL}"
+A002_GSI_SHA256  ?= "${HALIUM_LUNEOS_GSI_SHA256}"
 
 # The A002 vendor.img, published at webOS-ports/halium-images. Raw ext4 (not a
 # sparse Android image), so the build.prop injection below can edit it in place

@@ -1,5 +1,5 @@
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "tissot-halium"
 
@@ -65,10 +65,10 @@ TISSOT_DEVICE_TARBALL ?= "halium-luneos-9.0-${TISSOT_DEVICE_PV}-tissot.tar.bz2"
 #
 # webOS-ports/halium-images tags newer releases by date and carries several
 # artefacts per release, so the tag and the asset are named separately.
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
-TISSOT_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI16_RELEASE}"
-TISSOT_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI16_TARBALL}"
-TISSOT_GSI_SHA256 ?= "${HALIUM_LUNEOS_GSI16_SHA256}"
+PV = "${HALIUM_LUNEOS_GSI_PV}"
+TISSOT_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI_RELEASE}"
+TISSOT_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI_TARBALL}"
+TISSOT_GSI_SHA256 ?= "${HALIUM_LUNEOS_GSI_SHA256}"
 
 # Front-camera (s5k5e8_ofilm) chromatix XML. The device system.img this recipe
 # fetches was built without it, so the /system/etc/camera copy in
