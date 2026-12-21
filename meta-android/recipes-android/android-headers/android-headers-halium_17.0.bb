@@ -8,9 +8,8 @@
 # and system/audio_effects has to be copied in afterwards. See
 # android-headers-halium_16.0.bb for why.
 #
-# No machine selects this yet: they all still set
-# PREFERRED_VERSION_android-headers-halium = "16.0%", and nothing has been
-# built against this set.
+# Selected by every machine on the shared GSI through HALIUM_GSI_HEADERS_VERSION
+# in conf/layer.conf.
 ANDROID_HEADERS_BRANCH = "herrie/halium-17.0"
 
 require recipes-android/android-headers/android-headers.inc

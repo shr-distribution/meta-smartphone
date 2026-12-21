@@ -64,7 +64,7 @@ MACHINE_DISPLAY_PPI = "269"
 # are LineageOS 23.2 on android-16.0.0_r4 (BaseOS 1.0, iodéOS v7.9) with
 # BOARD_VNDK_VERSION := current and BOARD_SHIPPING_API_LEVEL := 33, i.e. A16
 # vendors that need no VNDK snapshot from the GSI.
-PREFERRED_VERSION_android-headers-halium = "16.0%"
+PREFERRED_VERSION_android-headers-halium = "${HALIUM_GSI_HEADERS_VERSION}"
 PREFERRED_VERSION_pulseaudio-modules-droid = "17.0.103%"
 
 VIRTUAL-RUNTIME_android-system-image = ""

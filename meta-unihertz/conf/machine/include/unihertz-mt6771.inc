@@ -48,7 +48,7 @@ VIRTUAL-RUNTIME_android-system-image = ""
 # Tracks the GSI generation, not the vendor: libhybris gates its
 # per-generation support on ANDROID_VERSION_MAJOR, which comes from this
 # package. sargo.conf spells out the failure modes at length.
-PREFERRED_VERSION_android-headers-halium = "16.0%"
+PREFERRED_VERSION_android-headers-halium = "${HALIUM_GSI_HEADERS_VERSION}"
 
 # Treble-era GSI, so the modern droid modules rather than the jb2q ones the
 # halium include defaults to.
