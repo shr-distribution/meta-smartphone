@@ -39,7 +39,8 @@
 # top-level or chained vbmeta image. This is for phones whose bootloader takes
 # a user-set root of trust ("fastboot flash avb_custom_key", Pixels) and can
 # then be locked with our images, booting in the "yellow" state. The key is an
-# RSA-4096 PEM (luneos-secrets, AVB_SIGNING_KEY); the RSA operation is done by
+# RSA-2048 or RSA-4096 PEM (luneos-secrets, AVB_SIGNING_KEY); the RSA operation
+# is done by
 # the openssl command, as avbtool does it, so no Python crypto module is
 # needed. Byte-identical to avbtool 1.3.0's add_hash_footer and
 # make_vbmeta_image with the same salt, key, rollback index and descriptors.
@@ -54,10 +55,15 @@ RELEASE_STRING = b"avbtool 1.3.0"
 AVB_VBMETA_IMAGE_FLAGS_VERIFICATION_DISABLED = 2
 
 ALGORITHM_NONE = 0
+ALGORITHM_SHA256_RSA2048 = 1
 ALGORITHM_SHA256_RSA4096 = 2
-_RSA4096_BITS = 4096
 _SHA256_SIZE = 32
-_RSA4096_SIGNATURE_SIZE = 512
+# AVB's algorithm type and RSA signature size, keyed by the modulus bit length.
+# RSA-4096 is what the Pixels take as avb_custom_key; RSA-2048 is for a
+# bootloader that keeps a 2048-bit root of trust (an MTK lk with a 256-byte
+# modulus slot, say).
+_RSA_ALGORITHM = {2048: (ALGORITHM_SHA256_RSA2048, 256),
+                  4096: (ALGORITHM_SHA256_RSA4096, 512)}
 
 DESCRIPTOR_TAG_PROPERTY = 0
 DESCRIPTOR_TAG_HASHTREE = 1
@@ -114,21 +120,23 @@ def _rsa_modulus(key, openssl):
     if not out.startswith("Modulus="):
         raise ValueError("%s: no RSA modulus in openssl's output" % key)
     n = int(out.strip().split("=", 1)[1], 16)
-    if n.bit_length() != _RSA4096_BITS:
-        raise ValueError("%s is a %d-bit RSA key; AVB signing here takes RSA-4096"
-                         % (key, n.bit_length()))
-    return n
+    bits = n.bit_length()
+    if bits not in _RSA_ALGORITHM:
+        raise ValueError("%s is a %d-bit RSA key; AVB signing here takes RSA-%s"
+                         % (key, bits,
+                            " or RSA-".join(str(b) for b in sorted(_RSA_ALGORITHM))))
+    return n, bits
 
 
 def avb_public_key(key, openssl="openssl"):
-    """The public half of an RSA-4096 key in AVB's form (what avbtool
+    """The public half of an RSA key in AVB's form (what avbtool
     extract_public_key writes, and what avb_custom_key and chain descriptors
     hold): key size, -1/n[0] mod 2^32, n and R^2 mod n, all big-endian."""
-    n = _rsa_modulus(key, openssl)
+    n, bits = _rsa_modulus(key, openssl)
     n0inv = 2 ** 32 - pow(n, -1, 2 ** 32)
-    rr = pow(2, 2 * _RSA4096_BITS, n)
-    size = _RSA4096_BITS // 8
-    return (struct.pack(">II", _RSA4096_BITS, n0inv)
+    rr = pow(2, 2 * bits, n)
+    size = bits // 8
+    return (struct.pack(">II", bits, n0inv)
             + n.to_bytes(size, "big") + rr.to_bytes(size, "big"))
 
 
@@ -140,10 +148,11 @@ def _vbmeta(descriptors, key=None, rollback_index=0, flags=0,
     aux = descriptors + public_key
     aux += b"\0" * (-len(aux) % 64)
     if key:
-        algorithm = ALGORITHM_SHA256_RSA4096
-        auth_size = _SHA256_SIZE + _RSA4096_SIGNATURE_SIZE
+        bits = struct.unpack(">I", public_key[:4])[0]
+        algorithm, signature_size = _RSA_ALGORITHM[bits]
+        auth_size = _SHA256_SIZE + signature_size
         auth_size += -auth_size % 64
-        hash_size, signature_size = _SHA256_SIZE, _RSA4096_SIGNATURE_SIZE
+        hash_size = _SHA256_SIZE
     else:
         algorithm = ALGORITHM_NONE
         auth_size = hash_size = signature_size = 0
@@ -171,11 +180,11 @@ def _vbmeta(descriptors, key=None, rollback_index=0, flags=0,
         return header + aux
     signed = header + aux
     digest = hashlib.sha256(signed).digest()
-    # PKCS #1 v1.5 with SHA-256, which is AVB's SHA256_RSA4096 padding.
+    # PKCS #1 v1.5 with SHA-256, which is AVB's SHA256_RSA2048/4096 padding.
     signature = _run_openssl(openssl, ["dgst", "-sha256", "-sign", key], signed)
-    if len(signature) != _RSA4096_SIGNATURE_SIZE:
+    if len(signature) != signature_size:
         raise ValueError("openssl gave a %d-byte signature, not %d"
-                         % (len(signature), _RSA4096_SIGNATURE_SIZE))
+                         % (len(signature), signature_size))
     auth = digest + signature
     auth += b"\0" * (auth_size - len(auth))
     return header + auth + aux

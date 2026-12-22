@@ -86,7 +86,7 @@ DEPENDS += "${@'lz4-native' if d.getVar('GKI_RAMDISK_COMPRESSION') == 'lz4-legac
 
 # Android Verified Boot with our own key.
 #
-# With AVB_SIGNING_KEY (luneos-secrets: an RSA-4096 PEM) set and the machine
+# With AVB_SIGNING_KEY (luneos-secrets: an RSA-2048 or RSA-4096 PEM) set and the machine
 # giving the size of its boot partition, both boot images get an AVB hash
 # footer signed with that key (lib/halium/avb.py), and avb-pkmd-${MACHINE}.bin,
 # the public key in AVB form, is deployed next to them. That is half of what a

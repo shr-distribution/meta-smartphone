@@ -47,7 +47,7 @@ from halium import avb  # noqa: E402
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("--key", required=True, help="RSA-4096 private key (PEM)")
+    ap.add_argument("--key", required=True, help="RSA-2048 or RSA-4096 private key (PEM)")
     ap.add_argument("--stock", required=True, help="directory with the stock vbmeta*.img")
     ap.add_argument("--rollback-index", required=True, type=int)
     ap.add_argument("--out", required=True, help="output directory")
@@ -106,7 +106,8 @@ def main():
             sys.exit("the stock vbmeta does not chain boot; --boot does not apply")
         boot_blob = avb.read_vbmeta(a.boot)
         boot = avb.parse_vbmeta(boot_blob)
-        if boot["algorithm"] != avb.ALGORITHM_SHA256_RSA4096 or public_key not in boot_blob:
+        if boot["algorithm"] not in (avb.ALGORITHM_SHA256_RSA2048,
+                                     avb.ALGORITHM_SHA256_RSA4096) or public_key not in boot_blob:
             sys.exit("%s is not signed with %s" % (a.boot, a.key))
         stock_boot = os.path.join(a.stock, "boot.img")
         if os.path.exists(stock_boot):
