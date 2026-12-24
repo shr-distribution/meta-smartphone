@@ -73,6 +73,8 @@ SRC_URI += " \
     file://audio_device.xml \
     file://m6t-allocator.rc \
     file://m6t-composer.rc \
+    file://m6t-modem.rc \
+    file://m6t-gps.rc \
     file://20-hybris-sphal.conf \
 "
 
@@ -91,6 +93,8 @@ HALIUM_LEGACY_EXTRA_FILES += " \
     ${M6T_SHIMS}/libmtk_hwc_shim.so:/lib/libmtk_hwc_shim.so:644 \
     ${M6T_SHIMS}/libmali_compat.so:/lib/libmali_compat.so:644 \
     ${M6T_SHIMS}/libpermcache_shim.so:/lib/libpermcache_shim.so:644 \
+    ${M6T_SHIMS}/libm6t_ril_shim.so:/lib/libm6t_ril_shim.so:644 \
+    ${M6T_SHIMS}/libm6t_gps_shim.so:/lib/libm6t_gps_shim.so:644 \
 "
 HALIUM_LEGACY_LD_SHIMS = " \
     libGLES_mali.so|libmali_compat.so \
@@ -105,7 +109,20 @@ HALIUM_LEGACY_LD_SHIMS += " \
     nvram_daemon|liblog.so \
     thermal_manager|liblog.so \
     mnld|liblog.so \
+    mnld|libm6t_gps_shim.so \
+    gsm0710muxd|liblog.so \
 "
+
+# The radio. mtk-ril.so runs in the rild of HALIUM_LEGACY_A9_MTK_RIL, and wants two calls that only
+# MediaTek's libnetutils had. ccci_fsd looks for the modem's protected files in /protect_f and /protect_s.
+HALIUM_LEGACY_RENAME_LIBS = "librilmtk.so:librilimp.so"
+HALIUM_LEGACY_LD_SHIMS += "mtk-ril.so|libm6t_ril_shim.so"
+HALIUM_LEGACY_GSI_LINKS = " \
+    /protect_f:/mnt/vendor/protect_f \
+    /protect_s:/mnt/vendor/protect_s \
+"
+# Nothing may start stop_modem: it is a service that waits for a property, and start-android-hals.sh starts those.
+HALIUM_LEGACY_SKIP_SERVICES += "ril-daemon start_modem stop_modem audio-daemon"
 
 # The old tree has 64-bit copies of these ICU and liblogwrap libraries in /vendor/lib, where they hide the
 # 32-bit ICU 60 of /system/lib that libmedia.so is built against. Its 32-bit libxml2.so wants ICU 56, which
@@ -129,7 +146,7 @@ HALIUM_LEGACY_SKIP_SERVICES += "pq"
 # 64-bit programs; the GSI is 32-bit only:
 HALIUM_LEGACY_SKIP_SERVICES += " \
     aal akmd09911 batterywarning ifaad program_binary teei_daemon thermald vendor.fps_hal \
-    vendor.gnss_service vendor.health-hal-1-0 vendor.thermal-hal-1-0 vendor.wifi_hal_legacy \
+    vendor.health-hal-1-0 vendor.thermal-hal-1-0 vendor.wifi_hal_legacy \
 "
 # Calibration daemons of magnetometers the M6T does not have (it has an MMC3630X):
 HALIUM_LEGACY_SKIP_SERVICES += " \
@@ -156,6 +173,10 @@ do_install:append() {
 HALIUM_LEGACY_EXTRA_FILES += " \
     ${HALIUM_LEGACY_A9_BT} \
     ${HALIUM_LEGACY_A9_SENSORS} \
+    ${HALIUM_LEGACY_A9_GNSS} \
+    ${HALIUM_LEGACY_A9_MTK_RIL} \
+    m6t-modem.rc:/etc/init/m6t-modem.rc:644 \
+    m6t-gps.rc:/etc/init/m6t-gps.rc:644 \
     m6t-bt-props.rc:/etc/init/m6t-bt-props.rc:644 \
     audio_device.xml:/etc/audio_device.xml:644:replace \
     m6t-vintf-manifest.xml:/etc/vintf/manifest.xml:644 \
