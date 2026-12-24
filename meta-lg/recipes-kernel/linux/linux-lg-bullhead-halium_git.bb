@@ -1,6 +1,11 @@
 require recipes-kernel/linux/linux.inc
 require recipes-kernel/linux/halium-kernel.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -102,15 +107,8 @@ do_configure:prepend() {
     cp -v -f ${S}/arch/arm64/configs/halium_bullhead_defconfig ${WORKDIR}/defconfig
 }
 
-# The initramfs debug shell (init.sh stops in its adbd shell when /proc/cmdline has
-# enable_adb). Built into CONFIG_CMDLINE rather than added to the boot image's command
-# line, as on sargo and goyavewifi, so it does not depend on what the bootloader passes
-# on. For a `fastboot boot` test image:
-#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
-#   MACHINE=bullhead-halium bitbake -R $CONF linux-lg-bullhead-halium
-LUNEOS_ENABLE_ADB ??= "0"
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 }

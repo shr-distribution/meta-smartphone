@@ -1,0 +1,22 @@
+[Unit]
+Description=Initialise MediaTek WMT combo driver
+# The WMT-era counterpart of mtk-conninfra-init.service. After android-system so
+# the vendor partition is there: the driver reads WMT_SOC.cfg and the firmware
+# patches from /vendor/firmware.
+After=android-system.service
+Requires=android-system.service
+Conflicts=shutdown.target actdead.target
+
+# /dev/wmtdetect is there from boot where the driver is built in. /dev/stpwmt only
+# appears once the driver is initialised, by insmod or by the vendor's wmt_loader,
+# and then there is nothing left to do.
+ConditionPathExists=/dev/wmtdetect
+ConditionPathExists=!/dev/stpwmt
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/mtk-wmt-init
+
+[Install]
+WantedBy=multi-user.target

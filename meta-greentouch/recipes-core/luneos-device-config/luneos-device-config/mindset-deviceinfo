@@ -57,3 +57,9 @@ deviceinfo_has_camera="false"
 # libcutils wants Android 16's Tokenize), which only a namespace split can
 # satisfy.
 deviceinfo_hybris_prefer_vndk="1"
+
+# Double tap to wake. The Silead touch controller detects the double tap
+# itself while it dozes, and the driver (kernel branch from c2e646e26478)
+# reports it as KEY_WAKEUP (143, nyx's default) from the touchscreen's input
+# device. Its switch takes 1 and 0.
+deviceinfo_touchscreen_wake_gesture_path="/sys/module/mtk_gslX680/parameters/wake_gesture"

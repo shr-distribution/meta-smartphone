@@ -1,0 +1,17 @@
+# Xperia X (suzu): VFE clock for the front camera, added by 65-extra-init.
+#
+# The front camera's preview mode (imx214 res 2, 2104x1560 2x2 binned) failed
+# with "vfe N camif violation" and then a VFE IOMMU page fault, on one VFE or
+# split over both, and on stock LineageOS 20 too. The vendor's
+# libmmcamera2_iface_modules.so derives the VFE clock from the line length:
+# 319.2 MHz * 2176 / 5008 = 138.7 MHz. The sensor sends each line as one burst
+# at the 798 Mbps per lane link rate, about 319 Mpixel/s, so the VFE got less
+# than half the rate it needs. The full-resolution mode (res 0) clocks each VFE
+# at its share of the burst, which is why it always worked.
+#
+# persist.camera.isp.clock.optmz=0 makes the library clock the VFE at the
+# sensor's op_pix_clk instead (319.2 MHz, within VFE1's 320 MHz nominal
+# limit). Tested on an Xperia X: the front preview works, no violation or page
+# fault; the back camera keeps working.
+on init
+    setprop persist.camera.isp.clock.optmz 0

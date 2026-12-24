@@ -26,8 +26,8 @@ HALIUM_LEGACY_VNDK ?= "28"
 # container's init must not write the shared USB gadget the host's adbd owns.
 HALIUM_LEGACY_INIT_FILES ?= ""
 
-# Services to drop from those scripts: nothing in a container wants the charger
-# or a bugreport.
+# Services to drop from those scripts and from the vendor's own /vendor/etc/init/*.rc: nothing in a
+# container wants the charger or a bugreport.
 HALIUM_LEGACY_SKIP_SERVICES ?= "charger bugreport"
 
 # Commands of the device init scripts to drop, as regular expressions (no spaces: use \\s) matched against
@@ -53,6 +53,7 @@ HALIUM_LEGACY_COPY_FILES ?= ""
 # Files the recipe supplies itself, as <file under ${UNPACKDIR}>:<path in /vendor>:<octal mode>. For what a
 # monolithic Halium 9 build never had to ship: HIDL service binaries built from the Android 9 tree and the
 # init scripts or wrapper scripts that start them. The path in /vendor starts with a slash, /bin/hw/foo.
+# A file the vendor already has there is left alone; add a fourth field, :replace, to put this one in its place.
 HALIUM_LEGACY_EXTRA_FILES ?= ""
 
 # Files under ${UNPACKDIR} whose rules are appended to the vendor's ueventd.rc (the one made from the
@@ -90,7 +91,7 @@ HALIUM_LEGACY_GSI_PRUNE ?= ""
 
 # Revision of lib/halium/legacy_vendor.py. Bitbake does not track imported
 # modules, so a change there would reuse the old task output; bump this with it.
-HALIUM_LEGACY_REV ?= "33"
+HALIUM_LEGACY_REV ?= "38"
 
 # Shims for the Android 9/11 framework copies a legacy vendor brings along.
 #
@@ -102,10 +103,15 @@ HALIUM_LEGACY_REV ?= "33"
 HALIUM_LEGACY_SHIM_TARGETS ?= ""
 # HALIUM_LEGACY_LD_SHIMS: "<library>|<shim library>" pairs, what LineageOS calls TARGET_LD_SHIM_LIBS.
 # Its linker loads the shim with the library; the Android 16 one does not, so the shim becomes a
-# dependency of the library itself.
+# dependency of the library itself. The first name may also be a program of /vendor/bin, and the second
+# liblog.so of the platform, for an old daemon that uses it without naming it as a dependency.
 HALIUM_LEGACY_LD_SHIMS ?= ""
 HALIUM_LEGACY_SHIM_LIB ?= "${STAGING_LIBDIR}/halium-legacy/libhalium_legacy_shim.so"
 DEPENDS += "${@'halium-legacy-shim patchelf-native' if (d.getVar('HALIUM_LEGACY_SHIM_TARGETS') or d.getVar('HALIUM_LEGACY_LD_SHIMS')) else ''}"
+
+# Files of the old vendor to leave out, as paths in /vendor: a 64-bit library the old tree has in /lib, or a
+# copy of a library that hides the one of the old /system/lib or the VNDK the rest was built against.
+HALIUM_LEGACY_DROP_FILES ?= ""
 
 # Byte patches of vendor files, as "<path in /vendor>:<hex file offset>:<old hex>:<new hex>". For a fix
 # to a vendor blob that is only a few bytes, so the blob itself stays out of the layer; the old bytes
@@ -146,7 +152,7 @@ python do_halium_legacy_vendor() {
         extra_libs=d.getVar("HALIUM_LEGACY_EXTRA_LIBS").split(),
         binderized_hals=d.getVar("HALIUM_LEGACY_BINDERIZED_HALS").split(),
         copy_files=[tuple(x.split(":", 1)) for x in d.getVar("HALIUM_LEGACY_COPY_FILES").split()],
-        extra_files=[(os.path.join(unpack, f[0]), f[1], int(f[2], 8))
+        extra_files=[(os.path.join(unpack, f[0]), f[1], int(f[2], 8), f[3:] == ["replace"])
                      for f in (x.split(":") for x in d.getVar("HALIUM_LEGACY_EXTRA_FILES").split())],
         gsi_files=d.getVar("HALIUM_LEGACY_GSI_FILES").split(),
         system_prop_prefixes=d.getVar("HALIUM_LEGACY_SYSTEM_PROP_PREFIXES").split(),
@@ -155,6 +161,7 @@ python do_halium_legacy_vendor() {
         shim_lib=d.getVar("HALIUM_LEGACY_SHIM_LIB"),
         shim_targets=d.getVar("HALIUM_LEGACY_SHIM_TARGETS").split(),
         ld_shims=d.getVar("HALIUM_LEGACY_LD_SHIMS").split(),
+        drop_files=d.getVar("HALIUM_LEGACY_DROP_FILES").split(),
         gsi_autodetect=d.getVar("HALIUM_LEGACY_GSI_AUTODETECT") != "0",
         skip_commands=d.getVar("HALIUM_LEGACY_SKIP_COMMANDS").split(),
         ueventd_extra=[os.path.join(unpack, f) for f in d.getVar("HALIUM_LEGACY_UEVENTD_EXTRA").split()],

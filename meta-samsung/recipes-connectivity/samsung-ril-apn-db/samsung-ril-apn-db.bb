@@ -13,6 +13,8 @@ SRC_URI = " \
 
 S = "${UNPACKDIR}"
 
+PR = "r1"
+
 DEPENDS = "mobile-broadband-provider-info"
 
 inherit allarch python3native

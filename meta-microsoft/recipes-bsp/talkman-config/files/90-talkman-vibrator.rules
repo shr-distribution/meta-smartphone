@@ -1,0 +1,2 @@
+# Lumia 950 vibration motor (PMI8994 haptics, qcom-spmi-haptics): the name nyx haptics (LunaHaptics) looks for
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="spmi_haptics", SYMLINK+="input/by-path/platform-vibrator-event", MODE="0660"

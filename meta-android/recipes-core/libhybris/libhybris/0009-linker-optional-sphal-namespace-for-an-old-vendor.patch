@@ -1,0 +1,56 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Subject: [PATCH] linker: optional "sphal" namespace for an old vendor
+
+The q linker runs without an ld.config.txt, so every library ends up in
+the default namespace, where the first copy of a soname wins: the GSI's.
+The Meizu M6T's Mali EGL library and audio HAL are Android 7 builds. With
+the Android 16 GSI's libc++, libui and libutils under them they crash or
+do not load, and they need the VNDK 28 snapshot instead.
+
+When HYBRIS_SPHAL_PATHS is set, create an isolated namespace with that
+search path and export it as "sphal", the name the GSI's libEGL and
+libhardware ask for through android_load_sphal_library(). It shares only
+bionic and the LLNDK with the default namespace. Without the variable
+nothing changes.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+diff --git a/common/q/linker.cpp b/common/q/linker.cpp
+--- a/common/q/linker.cpp
++++ b/common/q/linker.cpp
+@@ -4489,6 +4489,34 @@
+ 
+   std::vector<android_namespace_t*> namespaces;
+   namespaces.push_back(g_default_namespace);
++
++  // Without an ld.config.txt every library lives in the default namespace, so a
++  // vendor library from an older Android gets the GSI's libc++, libui, libutils,
++  // ... and crashes on the ABI difference. HYBRIS_SPHAL_PATHS, a search path with
++  // the vendor's and the matching VNDK's directories, makes an isolated "sphal"
++  // namespace, the one android_load_sphal_library() (libvndksupport) asks for by
++  // name. Nothing changes for a process that does not have it set.
++  const char* sphal_paths = getenv("HYBRIS_SPHAL_PATHS");
++  if (sphal_paths != nullptr && sphal_paths[0] != '\0') {
++    android_namespace_t* sphal_ns =
++        create_namespace(nullptr, "sphal", nullptr, sphal_paths,
++                         ANDROID_NAMESPACE_TYPE_ISOLATED, sphal_paths,
++                         g_default_namespace);
++    if (sphal_ns != nullptr) {
++      // bionic and the LLNDK are the stable ABI to share with the GSI.
++      link_namespaces(sphal_ns, g_default_namespace,
++                      "libc.so:libm.so:libdl.so:libdl_android.so:liblog.so:"
++                      "libnativewindow.so:libsync.so:libvndksupport.so:"
++                      "libEGL.so:libGLESv1_CM.so:libGLESv2.so:libGLESv3.so:"
++                      "libandroid_net.so:libneuralnetworks.so");
++      g_exported_namespaces["sphal"] = sphal_ns;
++      namespaces.push_back(sphal_ns);
++    } else {
++      DL_WARN("hybris: could not create the sphal namespace: %s",
++              linker_get_error_buffer());
++    }
++  }
++
+   return namespaces;
+ }
+ 

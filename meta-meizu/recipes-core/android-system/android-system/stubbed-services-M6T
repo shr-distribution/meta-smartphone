@@ -1,0 +1,6 @@
+# Android services of the Meizu M6T that are replaced by a stub that sleeps (see lxc's
+# pre-start.d/50-stub-services; the list is picked by ro.product.vendor.device in the vendor build.prop).
+#
+# mediaextractor: parses media files for Android's own media framework. LuneOS plays media with GStreamer on the
+# host, whose demuxers do that work, so nothing calls it.
+/system/bin/mediaextractor

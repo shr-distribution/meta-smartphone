@@ -3,7 +3,7 @@
 #
 # The BraX3, Brax Technologies, MediaTek Dimensity 6300 (MT6835). Same shape
 # as q25.conf and mp01.conf: these machines exist to build the *boot images*.
-# The rootfs comes from halium-arm64 and the GSI (Halium 16.0, halium_arm64)
+# The rootfs comes from halium-arm64 and the GSI (halium_arm64)
 # is chosen at install time.
 #
 #   MACHINE=brax3 bitbake luneos-bootimg-gki        boot-, init_boot- and
@@ -64,7 +64,7 @@ MACHINE_DISPLAY_PPI = "269"
 # are LineageOS 23.2 on android-16.0.0_r4 (BaseOS 1.0, iodéOS v7.9) with
 # BOARD_VNDK_VERSION := current and BOARD_SHIPPING_API_LEVEL := 33, i.e. A16
 # vendors that need no VNDK snapshot from the GSI.
-PREFERRED_VERSION_android-headers-halium = "16.0%"
+PREFERRED_VERSION_android-headers-halium = "${HALIUM_GSI_HEADERS_VERSION}"
 PREFERRED_VERSION_pulseaudio-modules-droid = "17.0.103%"
 
 VIRTUAL-RUNTIME_android-system-image = ""
@@ -81,6 +81,13 @@ FASTBOOT_BOOT_PARTITIONS = "boot"
 # MACHINE=brax3(-iode) bitbake luneos-dev-fastboot-package, whose rootfs is
 # built for this machine - not through a separate halium-arm64 rootfs.
 MACHINE_EXTRA_RRECOMMENDS += "linux-brax-brax3-vendor-dlkm-override"
+
+# The two ILI9883 panel drivers, patched to leave the chip powered at display
+# off while the touch driver's wakeup gesture is armed (double tap to wake).
+# They are loaded from the stock vendor_boot ramdisk, so ours have to be in the
+# initramfs to replace them; see the kernel recipe's do_install. About 67 KB of
+# init_boot's headroom below.
+ANDROID_EXTRA_INITRAMFS_IMAGE_INSTALL = "linux-brax-brax3"
 
 # Boot images: header v4, and an init_boot partition - an Android-13-launch
 # layout, the first MediaTek one here (q25 and mp01 have none). BaseOS:

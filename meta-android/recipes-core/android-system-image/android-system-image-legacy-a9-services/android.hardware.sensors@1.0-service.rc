@@ -1,0 +1,8 @@
+# The AOSP sensors service around the vendor's legacy sensors.<board>.so. sensorfw on the host only talks to
+# a service. The input group is for HALs that read their events from /dev/input.
+service vendor.sensors-hal-1-0 /vendor/bin/hw/android.hardware.sensors@1.0-service
+    class hal
+    user system
+    group system wakelock input
+    capabilities BLOCK_SUSPEND
+    rlimit rtprio 10 10

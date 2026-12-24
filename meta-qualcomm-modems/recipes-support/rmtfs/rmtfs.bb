@@ -6,6 +6,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=ca25dbf5ebfc1a058bfc657c895aac2f"
 DEPENDS = "util-linux qrtr qmic-native udev"
 
 PV = "1.0"
+PR = "r1"
 
 SRC_URI = "git://github.com/andersson/rmtfs.git;protocol=https;branch=master"
 

@@ -24,10 +24,10 @@ HALIUM_LEGACY_DEVICE_SHA256 = "c0b590bb080c512df48463238ed87fe11bc6accedd6473308
 
 # The arm64 GSI, not the 32-bit one android-system-image-legacy-gsi.inc picks: the vendor is
 # arm64 with a 32-bit second architecture (camera HAL and its daemon are 32-bit only). This is
-# the build android-system-image-tissot and halium-luneos-gsi-16.inc use, at the version every device
+# the build android-system-image-tissot and halium-luneos-gsi.inc use, at the version every device
 # shares; 20261007-1 was the first with /persist, /efs and the /firmware link of its own, so the plain
 # GSI goes with the vendor.
-HALIUM_LUNEOS_GSI16_ARCH = "halium_arm64"
+HALIUM_LUNEOS_GSI_ARCH = "halium_arm64"
 
 # Built with RELEASE_DEPRECATE_VNDK (the ap2a release config of LineageOS 21, Android 14 QPR2):
 # no ro.vndk.version, its own copies of libbinder, libhidlbase and the rest in /vendor/lib and

@@ -21,6 +21,11 @@ luneos-bootimg-bluejay repository: \
 LICENSE = "GPL-2.0-only"
 LIC_FILES_CHKSUM = "file://COPYING;md5=6bc538ed5bd9a7fc9398086aedcd7e46"
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 # The Clang the KMI was frozen with. An OE-built clang is a different major
 # version (22 vs 17) and is NOT interchangeable here: it has never been
 # validated against this KMI, and a silent CRC or CFI drift would show up as
@@ -64,7 +69,7 @@ DEPENDS = "elfutils-native openssl-native bc-native bison-native flex-native lz4
 
 inherit deploy gki-clang
 
-COMPATIBLE_MACHINE = "^(bluejay|panther|tangorpro)$"
+COMPATIBLE_MACHINE = "^(bluejay|panther|tangorpro|tokay|tegu)$"
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 # Nothing is packaged: the boot image consumes the deployed Image directly.
 INHIBIT_DEFAULT_DEPS = "1"
@@ -96,29 +101,13 @@ do_configure() {
     ${KERNEL_MAKE} olddefconfig
 }
 
-# Optional initramfs debug shell that the kernel always stops in, off by default.
-#
-# A Pixel bootloader passes on only the command line arguments it already knows
-# (measured on sargo, see halium-kernel.inc), so the "enable_adb" that
-# gki_bootimg.bbclass puts in the debug image's header may never reach
-# /proc/cmdline, where init.sh looks for it. With this set, enable_adb goes into
-# CONFIG_CMDLINE instead; gki_defconfig has CONFIG_CMDLINE_EXTEND=y, so it is
-# appended to whatever the bootloader passes. Only the command line string
-# changes, not the exported symbols' CRCs. It also turns INITRAMFS_DEBUG_SHELL
-# on (meta-android/conf/layer.conf), and every boot image this kernel goes into
-# stops in the initramfs, so build it on its own:
-#
-#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
-#   MACHINE=<machine> bitbake -R $CONF luneos-bootimg-gki
-LUNEOS_ENABLE_ADB ??= "0"
-
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         cmdline=$(sed -n 's/^CONFIG_CMDLINE="\(.*\)"$/\1/p' ${B}/.config)
         ${S}/scripts/config --file ${B}/.config --set-str CMDLINE "${cmdline:+$cmdline }enable_adb"
         ${KERNEL_MAKE} olddefconfig
         grep -q '^CONFIG_CMDLINE=".*enable_adb"$' ${B}/.config || \
-            bbfatal "LUNEOS_ENABLE_ADB=1 but enable_adb is not in CONFIG_CMDLINE"
+            bbfatal "KERNEL_DEBUG_BOOT_TO_ADB=1 but enable_adb is not in CONFIG_CMDLINE"
     fi
 }
 
@@ -145,5 +134,13 @@ do_deploy() {
     # stopped the vendor's modules from loading.
     install -m 0644 ${B}/Module.symvers ${DEPLOYDIR}/Module.symvers
     install -m 0644 ${B}/.config ${DEPLOYDIR}/kernel-config
+    # The one module LuneOS needs that the stock system_dlkm does not ship:
+    # the virtual HCI bluebinder hands the Android Bluetooth HAL to BlueZ
+    # through. Its CRCs match the stock bluetooth.ko it depends on (same KMI),
+    # so it loads next to Google's modules; gki-hci-vhci installs it.
+    if grep -q '^CONFIG_BT_HCIVHCI=m$' ${B}/.config; then
+        install -d ${DEPLOYDIR}/modules
+        install -m 0644 ${B}/drivers/bluetooth/hci_vhci.ko ${DEPLOYDIR}/modules/hci_vhci.ko
+    fi
 }
 addtask deploy after do_compile before do_build

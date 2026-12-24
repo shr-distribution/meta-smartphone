@@ -4,6 +4,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # Binder nodes, veth, overlayfs and the rest of what Waydroid needs.
 require recipes-kernel/linux/waydroid-kernel.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -95,6 +100,12 @@ DEPENDS += "dtc-native openssl-native"
 # fragment) / 37 warnings, all of them optional items.
 do_configure:prepend() {
     cat ${S}/arch/arm64/configs/athena-perf_defconfig ${UNPACKDIR}/luneos.cfg > ${WORKDIR}/defconfig
+}
+
+do_configure:append() {
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
+        halium_kernel_add_cmdline "enable_adb"
+    fi
 }
 
 # Three files kbuild generates into ${B} record the absolute path of the tool

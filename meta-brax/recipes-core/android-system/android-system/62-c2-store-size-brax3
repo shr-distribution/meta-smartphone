@@ -1,0 +1,37 @@
+#!/bin/sh
+
+# The BraX3 vendor image mixes two builds of Codec2: its media.c2 service is
+# MediaTek's Android 13 binary, which allocates 264 bytes for the HIDL
+# ComponentStore, and its libcodec2_hidl@1.1.so is built from Android 16, whose
+# constructor fills 288. The last 16 bytes - the object's RefBase - land in the
+# allocator's header of the next heap block and are wiped when that block is
+# handed out; the next call into the store then crashes the service
+# (SIGSEGV in RefBase::incStrong from BnHwComponentStore). Whether that happens
+# is up to the heap layout: it did on every boot of the Android 17 system image.
+#
+# Make the service ask for 288 bytes: one instruction, "mov w0, #0x108" before
+# operator new, becomes "mov w0, #0x120". Only this exact binary is touched.
+#
+# Bind-mounts rather than writing: the vendor partition is read-only.
+
+BIN="$LXC_ROOTFS_PATH/vendor/bin/hw/android.hardware.media.c2@1.2-mediatek-64b"
+SUM=346a4c390d81348f77948d4fe4999513e395229315138a2118d56e01118b194a
+OFF=8640
+
+[ -f "$BIN" ] || exit 0
+[ "$(sha256sum "$BIN" | cut -d' ' -f1)" = "$SUM" ] || exit 0
+
+mkdir -p /run/lxc-android
+copy=/run/lxc-android/media.c2-mediatek-64b
+# cp for the mode and owner, then the contents again around the new instruction
+# (BusyBox dd has no conv=notrunc to write into the copy). 00 24 80 52 is
+# mov w0, #0x120.
+cp -p "$BIN" "$copy" || exit 0
+if { dd if="$BIN" bs=$OFF count=1 && printf '\000\044\200\122' \
+        && dd if="$BIN" bs=1 skip=$((OFF + 4)); } 2>/dev/null > "$copy" \
+        && [ "$(wc -c < "$copy")" -eq "$(wc -c < "$BIN")" ] \
+        && mount --bind "$copy" "$BIN"; then
+    echo "$(basename "$0"): media.c2 service now allocates its ComponentStore in full"
+else
+    echo "$(basename "$0"): failed to patch $BIN"
+fi

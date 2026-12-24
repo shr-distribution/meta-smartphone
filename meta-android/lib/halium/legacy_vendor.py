@@ -281,14 +281,15 @@ FSTAB_SKIP_MOUNTS = {"/", "/system", "/data", "/vendor", "/misc", "/system_ext",
 FSTAB_SKIP_TYPES = {"emmc", "swap", "mtd"}
 
 
-def vendor_mount_map(old, gsi):
+def vendor_mount_map(old, gsi, gsi_dirs=()):
     """Where the partitions an Android 10/11 vendor's own fstab mounts at the root have to go.
 
     Such a vendor keeps its fstab in /system/vendor/etc already, so the root fstab handling of a
     Halium 9 image does not see it, but its mount points are still root directories the old system
     image provided (BOARD_ROOT_EXTRA_FOLDERS) and a plain GSI does not have: mount-android.sh mounts
     at /android<mount point> and skips any it cannot create on the read-only GSI. A mount point the
-    GSI has as a real directory stays; one MOUNT_POINT_MAP knows moves there (/firmware ->
+    GSI has as a real directory stays, and so does one the caller has created in the GSI (gsi_dirs),
+    for a partition a vendor binary opens by its old path; one MOUNT_POINT_MAP knows moves there (/firmware ->
     /vendor/firmware_mnt, which the GSI links /firmware to); any other moves to a directory of the
     same name in the vendor image (/firmware-modem -> /vendor/firmware-modem).
 
@@ -308,7 +309,7 @@ def vendor_mount_map(old, gsi):
             if not dst.startswith("/") or "/" in dst[1:]:
                 continue
             gsi_mode = gsi.stat_mode(dst)
-            if gsi_mode is not None and (gsi_mode & _S_IFMT) == _S_IFDIR:
+            if dst in gsi_dirs or (gsi_mode is not None and (gsi_mode & _S_IFMT) == _S_IFDIR):
                 continue
             moves[dst] = MOUNT_POINT_MAP.get(dst, "/vendor" + dst)
     return moves
@@ -332,6 +333,35 @@ def remap_vendor_fstab(text, moves):
                           lambda m: m.group(1) + moves[fields[1]] + m.group(2), line)
         out.append(line)
     return "\n".join(out) + "\n"
+
+
+def drop_fde_flags(text):
+    """Take the full-disk encryption flags out of an fstab's fs_mgr flags.
+
+    Android 16's libfstab has no FDE left: "forceencrypt=" and "forcefdeorfbe=" are errors, and
+    "encryptable=" is only accepted on a voldmanaged (adoptable storage) entry. One such flag makes
+    it reject the whole file, and vold and every other reader of the default fstab then have none
+    (goyavewifi: encryptable=footer; the LG G2: encryptable=<partition>). An entry left without
+    flags gets "defaults".
+
+    Returns (new_text, [mount points that lost a flag]).
+    """
+    changed = []
+    out = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 5 and not line.lstrip().startswith("#"):
+            flags = fields[4].split(",")
+            adoptable = any(f.startswith("voldmanaged=") for f in flags)
+            kept = [f for f in flags
+                    if not (f.startswith(("forceencrypt=", "forcefdeorfbe="))
+                            or (f.startswith("encryptable=") and not adoptable))]
+            if kept != flags:
+                new = ",".join(kept) or "defaults"
+                line = re.sub(r"^((?:\S+\s+){4})\S+", lambda m: m.group(1) + new, line)
+                changed.append(fields[1])
+        out.append(line)
+    return "\n".join(out) + "\n", changed
 
 
 def adapt_fstab(text):
@@ -377,6 +407,23 @@ def adapt_vintf(text, hals):
 
     text = re.sub(r"<hal\b.*?</hal>", fix, text, flags=re.S)
     return text, changed
+
+
+def drop_services(text, skip):
+    """Take the service sections named in skip out of an init script.
+
+    Returns (new_text, [names dropped]). The text comes back untouched when nothing matches.
+    """
+    dropped = []
+    out = []
+    for kind, name, lines in _stanzas(text):
+        if kind == "service" and name in skip:
+            dropped.append(name)
+        else:
+            out.extend(lines)
+    if not dropped:
+        return text, dropped
+    return "\n".join(out) + "\n", dropped
 
 
 def adapt_init_script(text, old, gsi, skip, shipped, log, skip_commands=()):
@@ -440,10 +487,19 @@ class Plan:
         self.paths.add(path)
         self.entries.append((path, mode, uid, gid, kind, payload))
 
+    def remove(self, path):
+        """Forget a file or link, so that add() can put another one there."""
+        self.entries = [e for e in self.entries if e[0] != path]
+        self.paths.discard(path)
+
     def add_parents(self, path):
         parts = path.strip("/").split("/")[:-1]
         for i in range(1, len(parts) + 1):
             self.add("/" + "/".join(parts[:i]), _S_IFDIR | 0o755, 0, SHELL_GID, "dir")
+
+
+# Libraries of the platform that vendor processes may link (LLNDK), so they need no copy in the vendor image.
+PLATFORM_SHIMS = ("liblog.so",)
 
 
 def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
@@ -451,11 +507,16 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
 
     ld_shims are "<library>|<shim library>" pairs, what LineageOS calls TARGET_LD_SHIM_LIBS: its own
     linker loads the shim next to the library, the Android 16 linker does not, so the shim becomes a
-    DT_NEEDED entry of the library. Both are file names in the vendor image's /lib.
+    DT_NEEDED entry of the library. Both are file names in the vendor image's /lib. The first may also be a
+    program of /bin, and the second one of PLATFORM_SHIMS, a library every process can link: an old daemon
+    that uses liblog without naming it as a dependency only ever started because Android 9 had loaded it.
 
     shim_targets are libraries that get the generic shim (libhalium_legacy_shim.so, from shim_lib) as a
     dependency, when the vendor image has them: the framework copies a legacy vendor brings along want
     symbols of the full libbinder and libmedia that the VNDK snapshot leaves out.
+
+    A vendor with both /lib and /lib64 has a library twice; only the one of the shim's own ELF class gets
+    the dependency, the other could not load it.
     """
     if not shim_targets and not ld_shims:
         return
@@ -465,13 +526,13 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
                            "add patchelf-native to DEPENDS")
     by_name = {}
     for e in plan.entries:
-        if e[4] == "file" and isinstance(e[5], str) and e[0].endswith(".so"):
+        if e[4] == "file" and isinstance(e[5], str) and (e[0].endswith(".so") or e[0].startswith("/bin/")):
             by_name.setdefault(os.path.basename(e[0]), []).append(e)
 
-    def add_needed(name, soname):
+    def add_needed(name, soname, libdir):
         done = False
         for e in by_name.get(name, []):
-            if soname not in needed(e[5]):
+            if (libdir is None or elf_libdir(e[5]) == libdir) and soname not in needed(e[5]):
                 subprocess.run([patchelf, "--add-needed", soname, e[5]], check=True)
                 done = True
         return done
@@ -487,22 +548,25 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
         plan.add_parents("/lib/" + name)
         plan.add("/lib/" + name, _S_IFREG | 0o644, 0, 0, "file", host)
         for t in present:
-            if add_needed(t, name):
+            if add_needed(t, name, elf_libdir(host)):
                 log("shim: %s now needs %s" % (t, name))
     for pair in ld_shims:
         target, _, shim = pair.partition("|")
         if target not in by_name:
             log("ld shim: %s is not in the vendor image, skipping %s" % (target, pair))
+        elif shim not in by_name and shim in PLATFORM_SHIMS:
+            if add_needed(target, shim, None):
+                log("shim: %s now needs %s" % (target, shim))
         elif shim not in by_name:
             raise RuntimeError("ld shim %s: %s is not in the vendor image" % (pair, shim))
-        elif add_needed(target, shim):
+        elif add_needed(target, shim, elf_libdir(by_name[shim][0][5])):
             log("shim: %s now needs %s" % (target, shim))
 
 
 def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
           skip_services=(), extra_libs=(), extra_files=(), vndk_names=None,
           binderized_hals=(), copy_files=(), gsi_files=(), gsi_links=(), gsi_dirs=(), gsi_autodetect=True, system_prop_prefixes=(),
-          shim_lib=None, shim_targets=(), ld_shims=(), skip_commands=(), ueventd_extra=(),
+          shim_lib=None, shim_targets=(), ld_shims=(), skip_commands=(), ueventd_extra=(), drop_files=(),
           byte_patches=(), slack_mb=24, workdir=None, log=print):
     """Write out_vendor, and return (plan, gsi_patches) for the caller to apply."""
     own = workdir is None
@@ -585,7 +649,7 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
     #     data in /system/etc/firmware/ath6k/AR6003/hw2.1.1/, and ath6kl asks for
     #     ath6k/AR6003/hw2.1.1/bdata.bin, which the container's ueventd then has to find in
     #     /vendor/firmware/ath6k/... (7 Oct 2026: no wlan0 without it).
-    mount_moves = vendor_mount_map(old, gsi)
+    mount_moves = vendor_mount_map(old, gsi, gsi_dirs)
     moved_fw = []
     linked_fw = []
     for name, mode, uid, gid in _walk(old, "/system/etc/firmware"):
@@ -614,12 +678,26 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             % (len(linked_fw), " ".join(linked_fw)))
 
     # 2c. Files the caller supplies from outside the old image, as
-    #     [(host_path, path_in_vendor, mode)]. This is for what a monolithic Halium 9
+    #     [(host_path, path_in_vendor, mode, replace)]. This is for what a monolithic Halium 9
     #     build never had to ship: the HIDL service wrappers (composer, allocator)
     #     for the passthrough -impl libraries the vendor does carry.
-    for src, dest, mode in extra_files:
+    #     A file the vendor already has at that path stays, unless replace is set.
+    for path in drop_files:
+        if path not in plan.paths:
+            log("drop: the vendor has no %s" % path)
+            continue
+        plan.remove(path)
+        log("drop: /vendor%s left out" % path)
+    for src, dest, mode, replace in extra_files:
         if not os.path.isfile(src):
             raise RuntimeError("extra file %s does not exist" % src)
+        if dest in plan.paths:
+            if not replace:
+                log("extra: the vendor has its own /vendor%s, leaving it" % dest)
+                continue
+            if any(e[0] == dest and e[4] == "dir" for e in plan.entries):
+                raise RuntimeError("extra file %s: /vendor%s is a directory" % (src, dest))
+            plan.remove(dest)
         plan.add_parents(dest)
         plan.add(dest, _S_IFREG | mode, 0, SHELL_GID if dest.startswith("/bin/") else 0, "file", src)
         log("extra: %s -> /vendor%s" % (os.path.basename(src), dest))
@@ -714,6 +792,17 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             log("fstab: /%s -> /vendor/etc/%s" % (name, name))
 
     old.dump_many(pull)
+    # The services to skip can also be in the vendor's own scripts, /vendor/etc/init/*.rc, which init reads
+    # by itself. Files the caller supplied (extra_files) are left as they are.
+    for entry in plan.entries:
+        if entry[4] == "file" and re.match(r"^/etc/init/[^/]+\.rc$", entry[0]) and \
+                entry[5].startswith(os.path.join(stage, "vendor") + os.sep):
+            with open(entry[5], encoding="utf-8", errors="surrogateescape") as f:
+                text, dropped = drop_services(f.read(), skip)
+            if dropped:
+                with open(entry[5], "w", encoding="utf-8", errors="surrogateescape") as f:
+                    f.write(text)
+                log("dropped from /vendor%s: %s" % (entry[0], " ".join(dropped)))
     # The EGL libraries moved in 2a open each other and their helpers by absolute path:
     # libEGL_adreno200.so dlopen()s "/system/lib/egl/eglsubAndroid.so", libGLESv2_adreno200.so
     # "/system/lib/libsc-a2xx.so", and so on. In the GSI those paths do not exist; the driver then
@@ -731,8 +820,12 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             log("egl: %s: %d /system/lib/ paths now /vendor/lib/" % (name, n))
     for host in fstabs:
         text, renamed = adapt_fstab(open(host).read())
+        text, no_fde = drop_fde_flags(text)
         with open(host, "w") as f:
             f.write(text)
+        if no_fde:
+            log("fstab: %s: full-disk encryption flags dropped from %s"
+                % (os.path.basename(host), " ".join(no_fde)))
         for old_dst, new_dst in renamed:
             log("fstab: %s -> %s" % (old_dst, new_dst))
             if old_dst in REAL_DIR_MOUNTS:
@@ -743,15 +836,23 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
                 plan.add(new_dst[len("/vendor"):], _S_IFDIR | 0o755, 0, 0, "dir")
     # An Android 10/11 vendor's own fstab, already in /vendor/etc: its root mount points that the
     # GSI does not have move with vendor_mount_map, and get their directory in the vendor image.
-    if mount_moves:
-        for entry in plan.entries:
-            if entry[4] == "file" and re.match(r"^/etc/fstab\.", entry[0]) and \
-                    entry[5].startswith(os.path.join(stage, "vendor") + os.sep):
-                with open(entry[5]) as f:
-                    text = f.read()
-                with open(entry[5], "w") as f:
-                    f.write(remap_vendor_fstab(text, mount_moves))
+    #     Its full-disk encryption flags go, whether anything moves or not (see drop_fde_flags).
+    for entry in plan.entries:
+        if entry[4] == "file" and re.match(r"^/etc/fstab\.", entry[0]) and \
+                entry[5].startswith(os.path.join(stage, "vendor") + os.sep):
+            with open(entry[5]) as f:
+                text = f.read()
+            if mount_moves:
+                text = remap_vendor_fstab(text, mount_moves)
                 log("fstab: %s: %s" % (entry[0], ", ".join("%s -> %s" % m for m in sorted(mount_moves.items()))))
+            new_text, no_fde = drop_fde_flags(text)
+            if no_fde:
+                text = new_text
+                log("fstab: %s: full-disk encryption flags dropped from %s" % (entry[0], " ".join(no_fde)))
+            if mount_moves or no_fde:
+                with open(entry[5], "w") as f:
+                    f.write(text)
+    if mount_moves:
         for new_dst in sorted(set(mount_moves.values())):
             if new_dst.startswith("/vendor/") and new_dst[len("/vendor"):] not in plan.paths:
                 plan.add(new_dst[len("/vendor"):], _S_IFDIR | 0o755, 0, 0, "dir")

@@ -11,6 +11,11 @@ require recipes-kernel/linux/waydroid-kernel.inc
 # key by default, or MODULE_SIG_KEY from local.conf; see the file.
 require recipes-kernel/linux/kernel-module-signing.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -42,21 +47,6 @@ ANDROID_BOOTIMG_DTB_RAM_BASE = "0x01f00000"
 
 inherit kernel_android pkgconfig
 
-# Optional initramfs debug shell, off by default.
-#
-# The usual way in - an "enable_adb" boot image, as athena and surya ship - does
-# not work on this device. A Pixel bootloader passes on only the command line
-# arguments it already recognises and silently drops the rest, so nothing added
-# to ANDROID_BOOTIMG_CMDLINE reaches /proc/cmdline; see the note in
-# halium-kernel.inc, which was measured here with a "zz.marker=1" canary. init.sh
-# greps /proc/cmdline for enable_adb, so the flag has to be built into the kernel.
-#
-# Build a debug image with:
-#   MACHINE=sargo LUNEOS_ENABLE_ADB=1 bitbake linux-google-sargo
-# after adding LUNEOS_ENABLE_ADB to BB_ENV_PASSTHROUGH_ADDITIONS, or set it in
-# local.conf. sargo-staging/make-debug-boot.sh does both for you.
-LUNEOS_ENABLE_ADB ??= "0"
-
 # Test switch: build this kernel WITHOUT fanotify.
 #
 #   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_TEST_NO_FANOTIFY = "1"' > $CONF
@@ -81,7 +71,7 @@ LUNEOS_ENABLE_ADB ??= "0"
 LUNEOS_TEST_NO_FANOTIFY ??= "0"
 
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 }
@@ -93,7 +83,7 @@ S = "${UNPACKDIR}/${BP}"
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=sargo/${LINUX_VERSION}/lune;protocol=https"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
-SRCREV = "d0e48942a7d196058d119705f94b2a62e17b8fb4"
+SRCREV = "cf8274d3e4422aefe36271f336564a6a0af1884d"
 
 LINUX_VERSION = "4.9.124"
 PV = "${LINUX_VERSION}+git"

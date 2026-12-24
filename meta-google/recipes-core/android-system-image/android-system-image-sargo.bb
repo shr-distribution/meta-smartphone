@@ -1,5 +1,5 @@
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "sargo"
 
@@ -62,7 +62,7 @@ LIC_FILES_CHKSUM:append = "${@' file://' + d.getVar('COMMON_LICENSE_DIR') + '/Pr
 SARGO_DEVICE_PV = "20240301-3"
 
 # PV tracks what this recipe actually ships, which is the GSI.
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
+PV = "${HALIUM_LUNEOS_GSI_PV}"
 
 # Device-agnostic halium_arm64 build.
 #
@@ -102,14 +102,14 @@ PV = "${HALIUM_LUNEOS_GSI16_PV}"
 # NB: the GSI's VNDK level has to match the vendor it runs against, and the
 # default here now assumes the Treble arrangement - stock Android 12L flashed on
 # the phone, its own /vendor mounted by mount_device_vendor(), and dynamic
-# partition support in mount-android.sh. A 16.0 GSI on an Android 9 vendor will
+# partition support in mount-android.sh. That GSI on an Android 9 vendor will
 # not boot. Whatever generation is pinned here, sargo.conf's
 # PREFERRED_VERSION_android-headers-halium has to track it, not the vendor:
 # libhybris gates its per-generation support on ANDROID_VERSION_MAJOR from
 # those headers.
-SARGO_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI16_RELEASE}"
-SARGO_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI16_TARBALL}"
-SARGO_GSI_SHA256 ?= "${HALIUM_LUNEOS_GSI16_SHA256}"
+SARGO_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI_RELEASE}"
+SARGO_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI_TARBALL}"
+SARGO_GSI_SHA256 ?= "${HALIUM_LUNEOS_GSI_SHA256}"
 
 SARGO_DEVICE_TARBALL = "halium-luneos-9.0-${SARGO_DEVICE_PV}-${MACHINE}.tar.bz2"
 SARGO_DEVICE_URI = "https://github.com/webOS-ports/halium-images/releases/download/${SARGO_DEVICE_TARBALL}/${SARGO_DEVICE_TARBALL};name=device;subdir=device"

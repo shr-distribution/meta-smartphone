@@ -1,0 +1,114 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Thu, 3 Dec 2026 18:01:41 +0100
+Subject: [PATCH] halium: check a journal-less userdata in full, add the
+ journal, log e2fsck
+
+The userdata check ran "e2fsck -y" and threw its result away: the exit
+code was never looked at and the output went to /run/e2fsck.out, which no
+log collection picks up. On a Pixel 6a it took "0 seconds" while the
+kernel went on to report hundreds of checksum failures on the same
+filesystem.
+
+A userdata image built with mke2fs -O ^has_journal, as meta-android's
+userdataimg class did, also never gets a journal once flashed. A crash
+then leaves half-written metadata behind. On that Pixel 6a a kernel panic
+during the Android container's first boot left directories under
+/data/misc and /data/vendor failing their checksums. Every service that
+touched them (gatekeeperd, installd, credstore, the EdgeTPU service and
+through it the camera HAL, rild) crash-looped from then on. Plain e2fsck
+trusts the "clean" flag and checks nothing, which a filesystem without a
+journal cannot back up after a crash.
+
+- Force a full check (-f) when the filesystem has no journal.
+- Log e2fsck's exit code. When it is 4 or more (errors left, or e2fsck
+  failed), log its last lines too.
+- After the resize, add a journal with tune2fs when there is none, so the
+  journal is sized for the whole partition and the forced check costs one
+  boot. busybox's tune2fs applet cannot add a journal, so e2fsprogs' one is
+  used under its alternatives name.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ scripts/halium | 58 ++++++++++++++++++++++++++++++++++++++++++++++++--
+ 1 file changed, 56 insertions(+), 2 deletions(-)
+
+diff --git a/scripts/halium b/scripts/halium
+index 15c88d7..a33a713 100644
+--- a/scripts/halium
++++ b/scripts/halium
+@@ -326,6 +326,41 @@ resize_userdata_if_needed() {
+ 	fi
+ }
+ 
++add_userdata_journal_if_missing() {
++
++	# A userdata image built with mke2fs -O ^has_journal stays without a
++	# journal for good once flashed, and a crash then leaves half-written
++	# metadata behind: on a Pixel 6a, a kernel panic during the Android
++	# container's first boot left directories under /data/misc failing their
++	# checksums, and every service that touched them crash-looped from then
++	# on. tune2fs adds the journal to the unmounted filesystem in place. It
++	# runs after the resize, so the journal is sized for the whole partition.
++
++	path=$1
++
++	features=$(dumpe2fs -h "$path" 2>/dev/null | grep "^Filesystem features:")
++	if [ -z "$features" ]; then
++		tell_kmsg "WARNING: cannot read the features of $path, not adding a journal"
++		return 0
++	fi
++	case "$features" in
++	*has_journal*)
++		return 0
++		;;
++	esac
++
++	# busybox's tune2fs applet cannot add a journal; e2fsprogs installs its
++	# own under the alternatives name.
++	tune2fs=$(command -v tune2fs.e2fsprogs || command -v tune2fs)
++	if [ -z "$tune2fs" ]; then
++		tell_kmsg "WARNING: no tune2fs, $path stays without a journal"
++	elif $tune2fs -O has_journal "$path" >/run/tune2fs.out 2>&1; then
++		tell_kmsg "added a journal to the userdata filesystem"
++	else
++		tell_kmsg "WARNING: could not add a journal to $path: $(tail -n 1 /run/tune2fs.out)"
++	fi
++}
++
+ identify_file_layout() {
+ 	# Determine if we have a Halium rootfs.img & system.img
+ 
+@@ -524,11 +559,30 @@ mountroot() {
+ 	fsck_start=$(date +%s)
+ 	mount -o errors=remount-ro $path /tmpmnt
+ 	umount /tmpmnt
+-	e2fsck -y $path >/run/e2fsck.out 2>&1
++	# Without a journal the "clean" flag proves nothing after a crash, and a
++	# plain e2fsck trusts it and checks nothing. Check such a filesystem in
++	# full; it gets a journal below, so this costs one boot.
++	fsck_force=
++	case "$(dumpe2fs -h $path 2>/dev/null | grep "^Filesystem features:")" in
++	*has_journal*) ;;
++	*) fsck_force=-f ;;
++	esac
++	e2fsck -y $fsck_force $path >/run/e2fsck.out 2>&1
++	fsck_rc=$?
+ 	fsck_end=$(date +%s)
+-	tell_kmsg "checking filesystem for userdata took (including e2fsck) $((fsck_end - fsck_start)) seconds"
++	tell_kmsg "checking filesystem for userdata took (including e2fsck) $((fsck_end - fsck_start)) seconds, e2fsck exit code $fsck_rc"
++	# 1 and 2 mean errors were found and fixed. 4 means some were left, 8 and
++	# up that e2fsck itself failed. Either way the partition is still mounted
++	# below, so at least leave e2fsck's own words where the logs end up.
++	if [ $fsck_rc -ge 4 ]; then
++		tell_kmsg "WARNING: e2fsck did not repair userdata, its last lines follow"
++		tail -n 5 /run/e2fsck.out | while read -r line; do
++			tell_kmsg "e2fsck: $line"
++		done
++	fi
+ 
+ 	resize_userdata_if_needed ${path}
++	add_userdata_journal_if_missing ${path}
+ 
+ 	tell_kmsg "mounting $path"
+ 

@@ -8,6 +8,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # tree's table stops at finit_module, so the branch has its own version of that commit.
 require recipes-kernel/linux/halium-kernel-3.4.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -38,8 +43,15 @@ Spreadtrum SC7730S) on Halium, built from the community sc8830 hybris-14.1 tree"
 # ->tmpfile(), and memfd_create() with sealing; the Bluetooth L2CAP shutdown fixes come from the l2cap-ports work.
 # Round 45 (1 Dec 2026): proc_fd_permission() for the whole thread group (upstream 96d0df79f264 + 54708d2858e7),
 # which WAM's GPU thread needs once WAM has dropped privileges.
+# Round 46 (4 Dec 2026): __ptrace_may_access() no longer denies the caller's own sub-threads (upstream 73af963f9f30,
+# 3.10.y 113e789acd34). Without it the /proc/self/fd readlink of a non-dumpable WAM still failed on its GPU thread
+# and WAM aborted with "gralloc-mapper is missing".
+# Round 48 (6 Dec 2026): sprd_sensor's SENSOR_POWER_CFG_T carries the HAL's i2c_addr byte, so SENSOR_IO_POWER_CFG
+# is the HAL's 0x44-byte number and the camera sensor gets powered on; unknown commands return -ENOTTY.
+# Round 49 (11 Dec 2026): gen-panel writes the backlight level into the VX5B3D register value (bytes 7-8 of the
+# set-brightness command), not into its header byte, so the brightness slider works.
 # goyavewifi-STATUS.md says what each one fixes.
-SRCREV = "29da37ed1e063ad4e72c3d54cd9d2bc282deb6b8"
+SRCREV = "c626e16964e075f67a343dcfb2a1bdb52f48b0f6"
 
 SRC_URI = "git://github.com/shr-distribution/linux.git;branch=goyavewifi/3.10/hybris-14.1;protocol=https \
            file://lineage_goyavewifi_defconfig \
@@ -92,22 +104,8 @@ S = "${UNPACKDIR}/${BP}"
 # CONFIG_CMDLINE, the A3 in its boot image header (which its boot loader passes on).
 CMDLINE = "androidboot.hardware=sc8830 androidboot.selinux=permissive"
 
-# Optional initramfs debug shell, off by default. init.sh greps /proc/cmdline for enable_adb and then stops in
-# its adbd shell instead of continuing the boot. The flag is put into the kernel's own CONFIG_CMDLINE, which
-# CONFIG_CMDLINE_EXTEND appends to whatever the bootloader passes: Samsung's sboot builds its own command line
-# and it has not been measured here whether it keeps arguments of the boot image header (a Pixel bootloader
-# drops them, see linux-google-sargo). Build the debug image with:
-#
-#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
-#   MACHINE=goyavewifi bitbake -R $CONF linux-samsung-goyavewifi
-#
-# (-R rather than an environment variable: setup-env pins BB_ENV_PASSTHROUGH_ADDITIONS.) The image is
-# tmp/deploy/images/goyavewifi/zImage-goyavewifi.fastboot; rebuild without the switch afterwards to put the
-# normal one back. goyavewifi-staging/make-debug-boot.sh in the test kit does all of that.
-LUNEOS_ENABLE_ADB ??= "0"
-
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 }

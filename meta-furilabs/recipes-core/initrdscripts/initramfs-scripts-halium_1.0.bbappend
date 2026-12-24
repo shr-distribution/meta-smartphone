@@ -28,7 +28,7 @@ do_install:append:radon() {
 #   ( cd ~/mtkclient && python3 mtk.py r init_boot_b trace.bin )
 #   strings trace.bin | sed -n '/LUNEOS-TRACE-BEGIN/,$p'
 #
-# Like LUNEOS_ENABLE_ADB this is read inside a task, so bitbake's signature
+# Like KERNEL_DEBUG_BOOT_TO_ADB this is read inside a task, so bitbake's signature
 # changes with it and the image rebuilds on its own.
 LUNEOS_TRACE_INITRD ??= "0"
 

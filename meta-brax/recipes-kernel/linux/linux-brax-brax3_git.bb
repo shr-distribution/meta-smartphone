@@ -39,6 +39,8 @@ SRC_URI = "\
     file://vermagic-${BRAX3_VENDOR}.cfg;subdir=frag \
     file://luneos.cfg;subdir=frag \
     file://0002-Bluetooth-hci_vhci-do-not-let-the-core-suspend-a-vhc.patch \
+    file://0003-drm-panel-ili9883-keep-the-chip-powered-for-the-touc.patch \
+    file://0004-input-ilitek_v3-a-switch-for-the-wakeup-gesture-doub.patch \
     git://git.os-source.co/Brax3_BaseOs/android_vendor_mediatek_kernel_modules.git;protocol=https;branch=baseos-1.0;name=vendormodules;destsuffix=vendor-kernel-modules \
     file://0001-mali-r38p1-find-the-context-s-task-without-a-pid-nam.patch;patchdir=${UNPACKDIR}/vendor-kernel-modules \
 "
@@ -178,18 +180,48 @@ do_install() {
     # a module built outside its cross environment.
     ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
         ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/mali_kbase_mt6835.ko
+
+    # Double tap to wake (0003, 0004). The ILI9883 is one chip for display and
+    # touch, so it takes two drivers: the touch driver arms the controller's
+    # wakeup gesture, and the panel driver must then leave the chip powered at
+    # display off.
+    #
+    # The touch driver is a vendor_dlkm module and goes the Mali driver's way.
+    install -m 0644 ${B}/drivers/input/touchscreen/ilitek_v3/ilitek_v3.ko \
+        ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/ilitek_v3.ko
+    ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
+        ${D}${nonarch_base_libdir}/modules/vendor_dlkm-override/ilitek_v3.ko
+
+    # The panel drivers are not: they are in the stock vendor_boot ramdisk's
+    # modules.load, so ours only reach the device from the initramfs, where
+    # init.sh (stage_our_kernel_modules) copies them over the vendor's before
+    # anything is loaded - as the Q25's keyboard driver does. Both panels the
+    # phone was built with. brax3.inc adds ${PN} to the initramfs for them;
+    # together they are about 67 KB of the ramdisk once compressed.
+    install -d ${D}${nonarch_base_libdir}/modules
+    for panel in panel-huike-ili9883-vdo panel-huashi-ili9883-vdo; do
+        install -m 0644 ${B}/drivers/gpu/drm/panel/$panel.ko \
+            ${D}${nonarch_base_libdir}/modules/$panel.ko
+        ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
+            ${D}${nonarch_base_libdir}/modules/$panel.ko
+    done
 }
 
-# brax3.inc adds the override package to the rootfs; ${PN} itself carries nothing.
+# brax3.inc adds the override package to the rootfs, and ${PN}, which carries
+# the two panel drivers, to the initramfs.
 PACKAGES =+ "${PN}-vendor-dlkm-override"
 FILES:${PN}-vendor-dlkm-override = "${nonarch_base_libdir}/modules/vendor_dlkm-override"
-ALLOW_EMPTY:${PN} = "1"
+FILES:${PN} = "\
+    ${nonarch_base_libdir}/modules/panel-huike-ili9883-vdo.ko \
+    ${nonarch_base_libdir}/modules/panel-huashi-ili9883-vdo.ko \
+"
 
 # We strip it ourselves, above; OE's strip and debug-split cannot.
 INHIBIT_PACKAGE_STRIP = "1"
 INHIBIT_PACKAGE_DEBUG_SPLIT = "1"
 # A kernel module legitimately records the path it was built in.
 INSANE_SKIP:${PN}-vendor-dlkm-override += "buildpaths"
+INSANE_SKIP:${PN} += "buildpaths"
 
 do_deploy() {
     install -d ${DEPLOYDIR}

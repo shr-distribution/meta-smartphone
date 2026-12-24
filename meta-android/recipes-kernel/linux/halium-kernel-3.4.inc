@@ -56,7 +56,7 @@ do_install:append() {
     done
 }
 
-# Kernel side of running the 16.0 GSI on these pre-Treble devices (see
+# Kernel side of running the GSI on these pre-Treble devices (see
 # android-system-image-legacy-gsi.inc). A machine that opts in sets
 # HALIUM_LEGACY_GSI = "1", and only then does the kernel change: the default
 # machines build the kernel they always have.

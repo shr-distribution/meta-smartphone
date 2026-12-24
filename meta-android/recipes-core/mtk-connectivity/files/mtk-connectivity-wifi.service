@@ -5,7 +5,8 @@ Description=Power on MediaTek combo Wi-Fi
 # the combo driver is built in (radon), that ioctl is what brings the wlan
 # sub-driver into existence at all, so powering the chip on ahead of it would
 # spend the full 90 iterations polling for an interface that cannot appear yet.
-After=mtk-connectivity-modules.service mtk-conninfra-init.service
+# mtk-wmt-init is the same for the older WMT combo driver.
+After=mtk-connectivity-modules.service mtk-conninfra-init.service mtk-wmt-init.service
 Requires=mtk-connectivity-modules.service
 Conflicts=shutdown.target actdead.target
 

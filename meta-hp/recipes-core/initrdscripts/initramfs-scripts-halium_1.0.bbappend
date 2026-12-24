@@ -18,3 +18,7 @@ do_install:append:tenderloin-halium() {
 }
 
 FILES:${PN} += "/scripts/local-premount /scripts/local-bottom"
+
+# S01-mount-boot.sh makes an ext4 userdata in RAM when the TouchPad has no
+# store/luneos-data volume.
+RDEPENDS:${PN}:append:tenderloin-halium = " e2fsprogs-mke2fs"

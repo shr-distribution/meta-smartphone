@@ -1,4 +1,5 @@
-# Single source of truth for the Halium/LuneOS 16.0 GSI.
+# Single source of truth for the Halium/LuneOS GSI: which Android it is, which
+# build, and where it is fetched from.
 #
 # WHY THIS EXISTS
 #
@@ -26,18 +27,29 @@
 # HOW TO BUMP
 #
 #   1. publish the release at github.com/webOS-ports/halium-images
-#   2. set HALIUM_LUNEOS_GSI16_PV below
-#   3. set HALIUM_LUNEOS_GSI16_SHA256_halium_arm64 and _halium_arm to the sha256 of
+#   2. set HALIUM_LUNEOS_GSI_PV below, and HALIUM_LUNEOS_GSI_ANDROID when the
+#      Android version changes; nothing outside this file names either
+#   3. set HALIUM_LUNEOS_GSI_SHA256_halium_arm64 and _halium_arm to the sha256 of
 #      the two tarballs; both architectures are published under every version
 #   4. rebuild every machine that uses it - they all move together by design
 #
 # Verify a candidate actually carries the VNDK snapshots before trusting it:
 #
-#   tar xjf halium-luneos-16.0-<PV>-halium_arm64.tar.bz2 system.img
+#   tar xjf halium-luneos-<Android>-<PV>-halium_arm64.tar.bz2 system.img
 #   debugfs -R "ls /system_ext/apex" system.img | tr ' ' '\n' | grep vndk
 #
 # (they live in /system_ext/apex, not /system/apex).
 
+# 20261220-1 (halium_arm64 and halium_arm) is the first Halium 17.0 GSI: AOSP
+# android-17.0.0_r1 with the LineageOS lineage-24.0 projects (SDK 37), patches in
+# Halium/hybris-patches pull request 96. It carries com.android.vndk.v27 to v34 like
+# the 16.0 ones. Booted to the LuneOS UI on q25 (halium_arm64) and mindphone
+# (halium_arm); the build of the day before also on brax3, bluejay, tegu,
+# hammerhead and tenderloin. No other machine has run it.
+# Everything below is the history of the Halium 16.0 GSIs, the last of which was
+# 20261116-1 (sha256 65763124ec691ebb110f505a83f87d6f258b818c3b4087c4f392dfdebbcad9c2
+# for halium_arm64, 59d6146aa2eb639e3e633303d349f5d55a8c5e1fc3766f5234bb9e145314780d
+# for halium_arm, HALIUM_LUNEOS_GSI_ANDROID "16.0").
 # 20261116-1 (halium_arm64 and halium_arm) is the first version every device shares,
 # 32-bit and legacy ports included. It differs from 20261108-1 in these files (and, on
 # build.prop's dates: libsysutils.so (32- and 64-bit), whose NetlinkListener now skips
@@ -77,14 +89,16 @@
 # built and fsck'd clean. Same content as 20261007-1 otherwise.
 # 20261007-1 added the /persist and /efs directories and the /firmware link that
 # halium_arm got on 5 Oct 2026, for pre-Treble arm64 vendors (bullhead).
-HALIUM_LUNEOS_GSI16_PV ?= "20261116-1"
-HALIUM_LUNEOS_GSI16_SHA256_halium_arm64 ?= "65763124ec691ebb110f505a83f87d6f258b818c3b4087c4f392dfdebbcad9c2"
-HALIUM_LUNEOS_GSI16_SHA256_halium_arm ?= "59d6146aa2eb639e3e633303d349f5d55a8c5e1fc3766f5234bb9e145314780d"
+# The Android version in the tarball's name.
+HALIUM_LUNEOS_GSI_ANDROID ?= "17.0"
+HALIUM_LUNEOS_GSI_PV ?= "20261220-1"
+HALIUM_LUNEOS_GSI_SHA256_halium_arm64 ?= "2157139304c32bed377fdb6a05efa9ab21eadcee5cada2a1b80353718c141991"
+HALIUM_LUNEOS_GSI_SHA256_halium_arm ?= "efce8dce724767a4f9e7f159923d975a1e01085bf98cb429f75c20087e335b3c"
 
 # 32-bit ports (mindphone, the legacy devices) set this to halium_arm. They share the
 # version above; only the checksum depends on the architecture.
-HALIUM_LUNEOS_GSI16_ARCH ?= "halium_arm64"
-HALIUM_LUNEOS_GSI16_SHA256 ?= "${@d.getVar('HALIUM_LUNEOS_GSI16_SHA256_' + d.getVar('HALIUM_LUNEOS_GSI16_ARCH'))}"
+HALIUM_LUNEOS_GSI_ARCH ?= "halium_arm64"
+HALIUM_LUNEOS_GSI_SHA256 ?= "${@d.getVar('HALIUM_LUNEOS_GSI_SHA256_' + d.getVar('HALIUM_LUNEOS_GSI_ARCH'))}"
 
 # The release TAG drops the -N suffix that PV carries: PV 20260910-1 lives under
 # the tag halium-luneos-20260910. Derived rather than written out again, because
@@ -92,7 +106,7 @@ HALIUM_LUNEOS_GSI16_SHA256 ?= "${@d.getVar('HALIUM_LUNEOS_GSI16_SHA256_' + d.get
 # Exception: the 20261007, 20261014 and 20261017 builds (halium_arm and halium_arm64) were
 # published in the halium-luneos-20261005 release, next to the vendor images made
 # for them.
-HALIUM_LUNEOS_GSI16_RELEASE ?= "halium-luneos-${@{'20261007': '20261005', '20261014': '20261005', '20261017': '20261005'}.get(d.getVar('HALIUM_LUNEOS_GSI16_PV').split('-')[0], d.getVar('HALIUM_LUNEOS_GSI16_PV').split('-')[0])}"
+HALIUM_LUNEOS_GSI_RELEASE ?= "halium-luneos-${@{'20261007': '20261005', '20261014': '20261005', '20261017': '20261005'}.get(d.getVar('HALIUM_LUNEOS_GSI_PV').split('-')[0], d.getVar('HALIUM_LUNEOS_GSI_PV').split('-')[0])}"
 
-HALIUM_LUNEOS_GSI16_TARBALL ?= "halium-luneos-16.0-${HALIUM_LUNEOS_GSI16_PV}-${HALIUM_LUNEOS_GSI16_ARCH}.tar.bz2"
-HALIUM_LUNEOS_GSI16_URL ?= "https://github.com/webOS-ports/halium-images/releases/download/${HALIUM_LUNEOS_GSI16_RELEASE}/${HALIUM_LUNEOS_GSI16_TARBALL}"
+HALIUM_LUNEOS_GSI_TARBALL ?= "halium-luneos-${HALIUM_LUNEOS_GSI_ANDROID}-${HALIUM_LUNEOS_GSI_PV}-${HALIUM_LUNEOS_GSI_ARCH}.tar.bz2"
+HALIUM_LUNEOS_GSI_URL ?= "https://github.com/webOS-ports/halium-images/releases/download/${HALIUM_LUNEOS_GSI_RELEASE}/${HALIUM_LUNEOS_GSI_TARBALL}"

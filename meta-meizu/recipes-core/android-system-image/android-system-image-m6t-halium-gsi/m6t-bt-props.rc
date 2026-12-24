@@ -1,0 +1,5 @@
+# Meizu M6T: libbluetooth_mtk.so picks its chip setup by this property, which the
+# vendor's wmt_loader sets. The loader is 64-bit and cannot run under the 32-bit
+# GSI (mtk-wmt-init does its job on the host), so set it here.
+on boot
+    setprop persist.mtk.wcn.combo.chipid 0x6755

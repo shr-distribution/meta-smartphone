@@ -1,0 +1,9 @@
+# Bluetooth HAL as a service. Its default implementation drives the vendor's libbt-vendor.so.
+# Not a class: on a MediaTek device /dev/stpbt has to exist first, and mtk-bt-bringup.sh on the
+# host starts the service once it does.
+service vendor.bluetooth-1-0 /vendor/bin/hw/android.hardware.bluetooth@1.0-service
+    interface android.hardware.bluetooth@1.0::IBluetoothHci default
+    user bluetooth
+    group bluetooth system net_bt_stack
+    capabilities BLOCK_SUSPEND NET_ADMIN SYS_NICE
+    disabled

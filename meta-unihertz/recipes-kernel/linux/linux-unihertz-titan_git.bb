@@ -27,7 +27,10 @@ SRC_URI = "git://github.com/shr-distribution/linux.git;branch=unihertz-titan/4.1
 # Plus "mtk_power_misc: ignore the UI SOC 1% shutdown when the gauge
 # disagrees", from the Mindphone, where a stale UI SOC of 0 from the RTC made
 # the kernel power off at 1% with the battery at 4.0 V. Same driver here.
-SRCREV = "83ba1d4c031cfcca37f44067b70e05bb3a457b75"
+# Plus "synaptics_dsx: Titan: double tap to wake, counted by the driver": with
+# /sys/touchscreen/link_input_dev/wake_gesture at 1 the panel is only blanked
+# at display off and the touch driver turns two taps into KEY_WAKEUP.
+SRCREV = "20b3c0c57504aea69ce28c8d2459418ef0a13952"
 
 LINUX_VERSION = "4.14"
 KV = "4.14.141"

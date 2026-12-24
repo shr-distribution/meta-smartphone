@@ -1,0 +1,69 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Subject: [PATCH] properties: do not ask init for a property from Android 11 on
+
+The first thing the linker does in every process that loads libhybris is
+my_property_get("ro.build.version.sdk"), to choose its linker, and that
+first asks Android's init over the property socket with PROP_MSG_GETPROP.
+Halium's init answered that up to Android 9 (hybris-patches halium-9.0,
+"property_service.c: adding support for getprop"); the patch is gone from
+halium-11.0 on. There init logs
+
+  init: sys_prop: invalid command 2
+
+and closes the socket, the request counts as unanswered, and the value
+comes from /system/build.prop after all. That is one line in the kernel
+log for every process: 335 in the first eight minutes after boot on a
+Pixel 9a with an Android 17 system image.
+
+Read ro.build.version.sdk from the property files first and do not send
+PROP_MSG_GETPROP or PROP_MSG_LISTPROP when it is 30 or more. Android 10
+(29) is not known either way and is still asked, as is an init whose
+release cannot be read yet. PROP_MSG_SETPROP is sent as before.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+--- a/common/legacy_properties/properties.c
++++ b/common/legacy_properties/properties.c
+@@ -47,6 +47,31 @@
+         char value[PROP_VALUE_MAX];
+ } prop_msg_t;
+ 
++/* Halium's init answered PROP_MSG_GETPROP and PROP_MSG_LISTPROP up to
++ * Android 9. The patch for it is gone from Android 11 on: there init logs
++ * "sys_prop: invalid command 2" and closes the socket, once for every process
++ * that loads libhybris, as the linker asks for ro.build.version.sdk before
++ * anything else. Take the Android release from the property files and leave
++ * init alone where it will not answer. Android 10 is not known either way and
++ * is still asked.
++ */
++static int init_answers_get(void)
++{
++	static int answers = -1;
++
++	if (answers < 0) {
++		const char *sdk = hybris_propcache_find("ro.build.version.sdk");
++
++		/* not there yet: ask init, and look again the next time */
++		if (sdk == NULL)
++			return 1;
++
++		answers = strtol(sdk, NULL, 10) < 30;
++	}
++
++	return answers;
++}
++
+ /* Get/Set a property from the Android Init property socket */
+ static int send_prop_msg(prop_msg_t *msg,
+ 		void (*propfn)(const char *, const char *, void *),
+@@ -70,6 +95,9 @@
+ 	if (send_prop_msg_no_reply == 1)
+ 		return -EIO;
+ 
++	if (msg->cmd != PROP_MSG_SETPROP && !init_answers_get())
++		return -EIO;
++
+ 	s = socket(AF_LOCAL, SOCK_STREAM, 0);
+ 	if (s < 0) {
+ 		return result;

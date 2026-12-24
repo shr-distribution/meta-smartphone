@@ -1,6 +1,6 @@
 require recipes-core/android-system-image/android-system-image-legacy-gsi.inc
 
-# The 32-bit GSI every device shares (halium-luneos-gsi-16.inc). This vendor needs 20261008-3 or later, which lets
+# The 32-bit GSI every device shares (halium-luneos-gsi.inc). This vendor needs 20261008-3 or later, which lets
 # the sphal namespace link libbinder.so and libui.so for a VNDK 30 vendor too (gralloc.msm8916.so, else no
 # UI), and gives minimediaservice five HIDL threads (else a camera picture deadlocks). Published in the
 # halium-luneos-20261005 release, which the version's date does not name.
@@ -22,7 +22,7 @@ COMPATIBLE_MACHINE = "^a3-2015-halium$"
 # device tarball below.
 HALIUM_LEGACY_VENDOR_SHA256 = "197ce2bcb1093ab5e1fdf99f6be509748fab721cd8a5e7bbbc797caa00e85636"
 
-# The 32-bit 16.0 GSI (halium-luneos-gsi-16.inc), as it is
+# The 32-bit GSI (halium-luneos-gsi.inc), as it is
 # published, on a vendor that comes from vlw's LineageOS 18.1 trees for the Galaxy A3 (2015)
 # (github.com/vlw: android_device_samsung_a3lte, android_device_samsung_msm8916-common,
 # proprietary_vendor_samsung, branch lineage-18.1).

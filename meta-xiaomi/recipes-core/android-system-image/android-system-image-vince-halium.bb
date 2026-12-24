@@ -5,7 +5,7 @@ COMPATIBLE_MACHINE = "^vince-halium$"
 # The arm64 GSI, not the 32-bit one android-system-image-legacy-gsi.inc picks: the vendor
 # is arm64 with a 32-bit second architecture (the camera HAL is 32-bit only:
 # BOARD_QTI_CAMERA_32BIT_ONLY). It carries VNDK 30, which is what this vendor needs.
-HALIUM_LUNEOS_GSI16_ARCH = "halium_arm64"
+HALIUM_LUNEOS_GSI_ARCH = "halium_arm64"
 
 # The vendor image published with the GSI (vince-halium-vendor.img in its release).
 #

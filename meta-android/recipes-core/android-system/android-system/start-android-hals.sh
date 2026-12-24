@@ -71,8 +71,18 @@ CLASSES="hal core main late_start"
 # We force-start disabled services, so we need the equivalent denylist here.
 # To collect ramdumps: set the property, then "setprop ctl.start ss_ramdump".
 #
+# Also skipped: usb_accessory_utils, a oneshot of the Tensor Pixels that sets
+# ro.vendor.usb.userspace.aoa.enabled. Their init.<board>.usb.rc starts it
+# itself and it exits 0; started a second time from here it cannot set a
+# read-only property again and aborts ("Failed to set property
+# ro.vendor.usb.userspace.aoa.enabled"), a core dump on every boot of bluejay
+# and tegu (20 Dec 2026).
+#
+# Services started by a key chord are skipped too, whatever their name: see
+# keychord_svcs below.
+#
 # deviceinfo_android_skip_services extends this per device.
-SKIP_SERVICES="bootanim bootanimation vendor.qcrild3 ss_ramdump"
+SKIP_SERVICES="bootanim bootanimation vendor.qcrild3 ss_ramdump usb_accessory_utils"
 
 # Services with a prerequisite the start loop below cannot see. qcrild reaches
 # the modem over QMI, which needs rmt_storage (the modem's EFS backing store),
@@ -328,6 +338,24 @@ for e in $(all_rc_files | xargs -r awk '/^service /{print $2 "=" $3}' 2>/dev/nul
         case "${e#*=}" in *"$m"*) conflict_svcs="$conflict_svcs ${e%%=*}"; break ;; esac
     done
 done
+
+# Services with a "keycodes" line are "disabled" because init starts them from
+# a key chord and from nothing else: they are debug helpers for someone holding
+# the keys down, not part of the boot. The Pixels' vendor rc has one, "bugreport"
+# (/system/bin/dumpstate -d -p -z on volume down + volume up + power): started
+# from here it wrote a full bug report on every boot - a 2 to 4 MB zip left in
+# /data each time, 19 of them on a bluejay - and its screenshot step crashed
+# for want of a SurfaceFlinger (screencap, SIGSEGV in
+# SurfaceComposerClient::getPhysicalDisplayIds), on Halium 16 and 17 alike.
+keychord_svcs=$(all_rc_files | xargs -r awk '
+    /^service /               { svc = $2; next }
+    /^on /                    { svc = ""; next }
+    /^[[:space:]]*keycodes /  { if (svc != "") print svc }
+' 2>/dev/null | sort -u | tr '\n' ' ')
+[ -n "$keychord_svcs" ] && {
+    echo "not starting key chord service(s): $keychord_svcs"
+    SKIP_SERVICES="$SKIP_SERVICES $keychord_svcs"
+}
 
 started=0
 for s in $svcs; do

@@ -1,0 +1,165 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Subject: [PATCH] hooks: shadow pthread keys so old Mali blobs find their TLS slot
+
+Mali's userspace GLES driver does not read its per-thread context through
+pthread_getspecific(). It pthread_setspecific()s a sentinel into a key it has
+just created, then scans memory forward from the thread pointer for that
+sentinel, caches the offset it was found at, and from then on reaches its
+context as *(thread_pointer + offset). That works on bionic, where the first
+pthread keys live just past the thread pointer. On glibc those keys live in
+the thread descriptor, before the thread pointer, so the scan never finds the
+sentinel and the driver falls back to a fixed offset of TLS_SLOT_OPENGL - a
+slot it also uses for something else. It overwrites that slot on the first
+frame of the first GLES context, and the compositor segfaults inside
+libGLES_mali on every start.
+
+The MEOW_get_tls_meow_offset() hook already covers the newer blobs, which
+dlsym() that function to ask for the offset instead of scanning. The older
+blobs - for example the Android 7 libGLES_mali.so shipped for the MediaTek
+MT6750 - neither export nor call it, so that hook never fires for them and
+they are left to the failing scan.
+
+Mirror every pthread key set through the hook into a small per-thread shadow
+backed by an initial-exec __thread array. Initial-exec static TLS sits past
+the thread pointer on the ARM and AArch64 layouts glibc uses, so the sentinel
+now lands where the driver's forward scan can see it and the driver settles on
+our slot rather than TLS_SLOT_OPENGL. getspecific() returns the shadow, so the
+value the driver later writes straight to the slot and the value the hook
+hands back stay in agreement. pthread_setspecific() is routed through the hook
+in normal builds (HOOK_TO) so the mirror runs outside the debug trace path as
+well; glibc and Qt call the real pthread_* directly and never reach it, so the
+shadow only ever holds the few keys Android libraries create.
+
+The HYBRIS_MALI_TLS_DEBUG env guard prints the key and its thread-pointer
+offset for bring-up on a new blob and is otherwise silent.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+diff --git a/common/hooks.c b/common/hooks.c
+index 5e7e2e7..9839ea8 100644
+--- a/common/hooks.c
++++ b/common/hooks.c
+@@ -442,10 +442,98 @@ static int _hybris_hook_pthread_kill(pthread_t thread, int sig)
+     return pthread_kill(thread, sig);
+ }
+ 
++#ifdef MALI_QUIRKS
++/*
++ * Old Mali GLES blobs (such as the Android 7 libGLES_mali.so shipped for the
++ * MediaTek MT6750) never negotiate their TLS offset through
++ * MEOW_get_tls_meow_offset() - they do not export or call it. Instead they
++ * pthread_setspecific() a sentinel and then scan forward from the thread
++ * pointer to discover the offset it landed at (see the long comment on
++ * _hybris_hook_MEOW_get_tls_meow_offset() below). On bionic the pthread keys
++ * sit just past the thread pointer, so the scan succeeds; on glibc they live
++ * in the thread descriptor *before* the thread pointer, the scan fails, and
++ * the blob falls back to TLS_SLOT_OPENGL - which it also uses for itself and
++ * then corrupts on the first frame of the first GLES context. The result is a
++ * segfault inside libGLES_mali on every compositor start.
++ *
++ * Mirror the pthread keys that reach this hook into a small per-thread shadow
++ * held in an initial-exec __thread array. Initial-exec static TLS lives past
++ * the thread pointer on the ARM and AArch64 layouts glibc uses, so the
++ * sentinel is now where the blob's forward scan can find it, and the blob
++ * settles on our slot instead of TLS_SLOT_OPENGL. getspecific() reads the
++ * shadow back, so the value the blob later writes straight to TP+offset and
++ * the value this layer returns stay the same. Only Android libraries are
++ * routed through these hooks (glibc and Qt call the real pthread_* directly),
++ * so the shadow only ever holds a handful of keys and a small fixed array
++ * keeps the scarce initial-exec static-TLS footprint tiny.
++ */
++#define HYBRIS_MALI_TLS_SHADOW_SLOTS 32
++
++static __thread __attribute__((tls_model("initial-exec")))
++    const void *hybris_mali_tls_shadow[HYBRIS_MALI_TLS_SHADOW_SLOTS];
++
++static pthread_key_t hybris_mali_tls_keys[HYBRIS_MALI_TLS_SHADOW_SLOTS];
++static int hybris_mali_tls_nkeys = 0;
++static pthread_mutex_t hybris_mali_tls_lock = PTHREAD_MUTEX_INITIALIZER;
++
++/*
++ * Shadow slot for key: the existing one, a freshly assigned one when assign is
++ * set and the table has room, or -1 (the key is then simply not shadowed,
++ * which is harmless - it keeps its plain glibc storage). The table is
++ * append-only and slots are never freed, so lookups run lock-free against an
++ * acquire-loaded count and only assignment takes the lock.
++ */
++static int hybris_mali_tls_slot(pthread_key_t key, int assign)
++{
++    int n = __atomic_load_n(&hybris_mali_tls_nkeys, __ATOMIC_ACQUIRE);
++    int i;
++
++    for (i = 0; i < n; i++)
++        if (hybris_mali_tls_keys[i] == key)
++            return i;
++
++    if (!assign)
++        return -1;
++
++    pthread_mutex_lock(&hybris_mali_tls_lock);
++    n = hybris_mali_tls_nkeys;
++    for (i = 0; i < n; i++) {
++        if (hybris_mali_tls_keys[i] == key) {
++            pthread_mutex_unlock(&hybris_mali_tls_lock);
++            return i;
++        }
++    }
++    if (n < HYBRIS_MALI_TLS_SHADOW_SLOTS) {
++        hybris_mali_tls_keys[n] = key;
++        __atomic_store_n(&hybris_mali_tls_nkeys, n + 1, __ATOMIC_RELEASE);
++        i = n;
++    } else {
++        i = -1;
++    }
++    pthread_mutex_unlock(&hybris_mali_tls_lock);
++
++    return i;
++}
++#endif
++
+ static int _hybris_hook_pthread_setspecific(pthread_key_t key, const void *ptr)
+ {
+     TRACE_HOOK("key %d ptr %" PRIdPTR, key, (intptr_t) ptr);
+ 
++#ifdef MALI_QUIRKS
++    {
++        int slot = hybris_mali_tls_slot(key, 1);
++        if (slot >= 0) {
++            hybris_mali_tls_shadow[slot] = ptr;
++            if (getenv("HYBRIS_MALI_TLS_DEBUG"))
++                fprintf(stderr, "[hybris mali-tls] setspecific key=%u slot=%d "
++                        "ptr=%p tp_offset=%zd\n", (unsigned) key, slot, ptr,
++                        (ssize_t)((void *) &hybris_mali_tls_shadow[slot]
++                                  - __builtin_thread_pointer()));
++        }
++    }
++#endif
++
+     return pthread_setspecific(key, ptr);
+ }
+ 
+@@ -456,6 +544,14 @@ static void* _hybris_hook_pthread_getspecific(pthread_key_t key)
+     // see android_bionic/tests/pthread_test.cpp, test static_pthread_key_used_before_creation
+     if(!key) return NULL;
+ 
++#ifdef MALI_QUIRKS
++    {
++        int slot = hybris_mali_tls_slot(key, 0);
++        if (slot >= 0)
++            return (void *) hybris_mali_tls_shadow[slot];
++    }
++#endif
++
+     return pthread_getspecific(key);
+ }
+ 
+@@ -3300,7 +3396,7 @@ static struct _hook hooks_common[] = {
+     HOOK_INDIRECT(pthread_setname_np),
+     HOOK_DIRECT_NO_DEBUG(pthread_once),
+     HOOK_DIRECT_NO_DEBUG(pthread_key_create),
+-    HOOK_DIRECT(pthread_setspecific),
++    HOOK_TO(pthread_setspecific, _hybris_hook_pthread_setspecific),
+     HOOK_INDIRECT(pthread_getspecific),
+     HOOK_INDIRECT(pthread_attr_init),
+     HOOK_INDIRECT(pthread_attr_destroy),

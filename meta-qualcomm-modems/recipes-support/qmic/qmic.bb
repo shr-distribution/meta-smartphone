@@ -6,6 +6,7 @@ LIC_FILES_CHKSUM = "file://LICENSE;md5=ca25dbf5ebfc1a058bfc657c895aac2f"
 DEPENDS = "util-linux"
 
 PV = "1.0"
+PR = "r1"
 
 SRC_URI = "git://github.com/linux-msm/qmic.git;protocol=https;branch=master"
 

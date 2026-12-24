@@ -2,7 +2,7 @@ DESCRIPTION = "System configuration and startup scripts for the Android compatib
 LICENSE = "GPL-3.0-only"
 LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/GPL-3.0-only;md5=c79ff39f19dfec6d293b95dea7b07891"
 
-PR = "r16"
+PR = "r29"
 
 PACKAGE_ARCH = "${MACHINE_ARCH}"
 
@@ -71,6 +71,7 @@ SRC_URI = " \
     file://30-mount-nothing \
     file://40-rootfs-rw \
     file://45-vendor-modules \
+    file://35-prop-halium \
     file://50-stub-services \
     file://stub-exit \
     file://stub-sleep \
@@ -80,6 +81,7 @@ SRC_URI = " \
     file://70-fpdata-dirs \
     file://mem-sleep.service \
     file://cpuidle-deep.service \
+    file://mnt.mount \
 "
 
 # Create additional android users we need (need to have same UIDs as in android)
@@ -223,6 +225,7 @@ do_install() {
     install -m 0755 ${UNPACKDIR}/30-mount-nothing ${D}${localstatedir}/lib/lxc/android/pre-start.d/
     install -m 0755 ${UNPACKDIR}/40-rootfs-rw ${D}${localstatedir}/lib/lxc/android/pre-start.d/
     install -m 0755 ${UNPACKDIR}/45-vendor-modules ${D}${localstatedir}/lib/lxc/android/pre-start.d/
+    install -m 0755 ${UNPACKDIR}/35-prop-halium ${D}${localstatedir}/lib/lxc/android/pre-start.d/
     install -m 0755 ${UNPACKDIR}/50-stub-services ${D}${localstatedir}/lib/lxc/android/pre-start.d/
 
     # Per-codename opt-in for 45-vendor-modules. Empty here: force-loading the
@@ -252,6 +255,35 @@ do_install() {
     install -m 0644 ${UNPACKDIR}/mem-sleep.service ${D}${systemd_system_unitdir}/mem-sleep.service
     install -m 0644 ${UNPACKDIR}/cpuidle-deep.service ${D}${systemd_system_unitdir}/cpuidle-deep.service
 
+    # /mnt in memory; see the unit. Enabled by hand like android-system.service,
+    # and for a stronger reason: the systemd class would restart it on every
+    # upgrade, and a fresh tmpfs over /mnt on a running phone hides every
+    # /mnt/vendor mount underneath the container.
+    install -m 0644 ${UNPACKDIR}/mnt.mount ${D}${systemd_system_unitdir}/mnt.mount
+    install -d ${D}${sysconfdir}/systemd/system/local-fs.target.wants
+    ln -sf ${systemd_system_unitdir}/mnt.mount \
+        ${D}${sysconfdir}/systemd/system/local-fs.target.wants/mnt.mount
+
+    # Mount points mount-android.sh and the initramfs mount onto. They were
+    # made at the first boot by mkdir, which a read-only rootfs refuses, and
+    # without /vendor_dlkm the vendor's modules do not load.
+    install -d ${D}/android ${D}/userdata ${D}/apex ${D}/odm ${D}/vendor_dlkm
+
+    # What the Halium initramfs mounts its kernel modules overlay on
+    # (mount_kernel_modules). A rootfs without packaged kernel modules - the
+    # generic halium-arm64 one - has no /usr/lib/modules otherwise, and the
+    # initramfs then falls back to copying into the rootfs, which a read-only
+    # rootfs refuses (seen on q25: "cannot create /rfs/lib/modules/<kver>").
+    install -d ${D}${nonarch_base_libdir}/modules
+
+    # The host's libprocessgroup (every hybris client) reads these from /etc;
+    # see link_cgroup_descriptions in mount-android.sh, which made the links at
+    # the first boot. An Android too old to ship them leaves them dangling,
+    # which reads the same as missing.
+    for f in cgroups.json task_profiles.json; do
+        ln -sf /android/system/etc/$f ${D}${sysconfdir}/$f
+    done
+
     # Compatibility symlinks for the Android filesystem layout.
     #
     # These live here rather than in android-system-image because they describe
@@ -274,7 +306,8 @@ do_install() {
         ${D}${sysconfdir}/systemd/system/basic.target.requires/android-system.service
 }
 
-FILES:${PN} += "/cache /data /factory /firmware /persist /system /vendor"
+FILES:${PN} += "/cache /data /factory /firmware /persist /system /vendor /android /userdata /apex /odm /vendor_dlkm ${nonarch_base_libdir}/modules"
+FILES:${PN} += "${sysconfdir}/cgroups.json ${sysconfdir}/task_profiles.json"
 
 # The stubs are shebanged "#!/system/bin/sh": they are bind-mounted over Android
 # service binaries and only ever run inside the container's mount namespace,
@@ -308,6 +341,7 @@ SYSTEMD_SERVICE:${PN} = ""
 FILES:${PN} += "${systemd_system_unitdir}/android-system.service"
 FILES:${PN} += "${systemd_system_unitdir}/mem-sleep.service"
 FILES:${PN} += "${systemd_system_unitdir}/cpuidle-deep.service"
+FILES:${PN} += "${systemd_system_unitdir}/mnt.mount"
 
 pkg_postinst:${PN}() {
     if type systemctl >/dev/null 2>/dev/null; then
@@ -323,3 +357,27 @@ pkg_postinst:${PN}() {
         fi
     fi
 }
+
+# Android property overrides for the Halium GSI itself, bind-mounted over its
+# /system/etc/prop.halium by lxc-config: bpf.progs_loaded, which the GSI never
+# sets and every Pixel Android 17 health HAL waits for (no sound, stalled
+# sensors without it). See the file.
+#
+# On every Halium machine, not only halium-arm64: the Pixels (bluejay, panther,
+# tokay, tegu, cubs) build their own luneos-dev-image for the fastboot package,
+# and a MACHINE_ARCH package built for them never sees the halium-arm64
+# override. A machine with its own prop.halium-<device> (meta-samsung's sm-t220
+# and a3-2015-halium, meta-xiaomi's tissot-halium and mido-halium) still gets
+# only its own file: those bbappends' do_install:append run after this one and
+# write the same path, as before.
+# ro.fstype.data, which depends on the phone's userdata, is added at container
+# start by the 35-prop-halium pre-start hook, on every machine.
+SRC_URI:append:halium = " file://prop.halium-halium-arm64"
+
+do_install:append:halium() {
+    install -d ${D}${libdir}/droid-system-overlay/etc
+    install -m 0644 ${UNPACKDIR}/prop.halium-halium-arm64 \
+        ${D}${libdir}/droid-system-overlay/etc/prop.halium
+}
+
+FILES:${PN}:append:halium = " ${libdir}/droid-system-overlay"

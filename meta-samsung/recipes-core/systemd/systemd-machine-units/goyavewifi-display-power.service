@@ -1,0 +1,13 @@
+[Unit]
+Description=Power the SM-T113 panel down and up with the display state
+# Subscribes to com.palm.display; see goyavewifi-display-power.sh for why this tablet needs it.
+After=surface-manager-daemon.service
+
+[Service]
+ExecStart=/usr/bin/goyavewifi-display-power.sh
+# luna-send exits when the display service is not there yet or restarts; subscribe again.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

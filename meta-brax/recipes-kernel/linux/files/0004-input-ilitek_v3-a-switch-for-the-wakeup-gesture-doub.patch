@@ -1,0 +1,159 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sat, 12 Dec 2026 18:21:33 +0100
+Subject: [PATCH] input: ilitek_v3: a switch for the wakeup gesture, double tap
+ as KEY_WAKEUP
+
+The driver has the controller's wakeup gesture, but it can only be
+turned on through an ioctl-style write to /proc/ilitek/ioctl, it wakes
+the phone for every swipe and letter the firmware knows, and it reports
+them all as KEY_POWER, which user space cannot tell from the key.
+
+Add /sys/module/ilitek_v3/parameters/wake_gesture, 1 or 0. The driver
+reads its gesture setting when the display goes off and again when it
+comes back, to balance its irq wake, so a change made in between is
+kept and applied once the panel has resumed.
+
+While it is on:
+- only the double tap is enabled in the gesture mask, and it is
+  reported as KEY_WAKEUP, which the input device now announces;
+- the chip select stays with the SPI controller at suspend, as the
+  gesture is read over SPI when the controller signals one;
+- ili_wake_gesture_is_armed is exported for the panel drivers, which
+  must keep the chip powered meanwhile (the ILI9883 is one chip for the
+  display and touch).
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Inappropriate [vendor touch driver of the BraX3]
+---
+diff --git a/drivers/input/touchscreen/ilitek_v3/ilitek_v3_qcom.c b/drivers/input/touchscreen/ilitek_v3/ilitek_v3_qcom.c
+index a2c0bc72a..81572967a 100755
+--- a/drivers/input/touchscreen/ilitek_v3/ilitek_v3_qcom.c
++++ b/drivers/input/touchscreen/ilitek_v3/ilitek_v3_qcom.c
+@@ -30,6 +30,61 @@
+ extern int mtk_disp_notifier_register(const char *source, struct notifier_block *nb);
+ extern unsigned int ilitek_tp_rst;
+ 
++/*
++ * The wakeup gesture's switch: /sys/module/ilitek_v3/parameters/wake_gesture.
++ *
++ * The driver reads ilits->gesture when the display goes off and again when it
++ * comes back, to balance its irq wake, so a change made in between is kept
++ * here and applied once the panel has resumed.
++ */
++static bool ili_wake_gesture_wanted;
++
++static void ili_wake_gesture_apply(void)
++{
++	mutex_lock(&ilits->touch_mutex);
++	if (!ilits->tp_suspend)
++		ilits->gesture = ili_wake_gesture_wanted;
++	mutex_unlock(&ilits->touch_mutex);
++}
++
++static int ili_wake_gesture_set(const char *val, const struct kernel_param *kp)
++{
++	bool on;
++	int ret;
++
++	ret = kstrtobool(val, &on);
++	if (ret)
++		return ret;
++
++	if (!ilits)
++		return -ENODEV;
++
++	ili_wake_gesture_wanted = on;
++	ili_wake_gesture_apply();
++
++	return 0;
++}
++
++static int ili_wake_gesture_get(char *buf, const struct kernel_param *kp)
++{
++	return sysfs_emit(buf, "%d\n", ili_wake_gesture_wanted);
++}
++
++static const struct kernel_param_ops ili_wake_gesture_ops = {
++	.set = ili_wake_gesture_set,
++	.get = ili_wake_gesture_get,
++};
++module_param_cb(wake_gesture, &ili_wake_gesture_ops, NULL, 0644);
++MODULE_PARM_DESC(wake_gesture, "report a double tap of the dark screen as KEY_WAKEUP");
++
++/*
++ * For the panel driver: the IC is one chip with the display's, and must keep
++ * its supplies and resets at display off while it watches for the gesture.
++ * Set when the touch side suspends, which is before the panel is unprepared.
++ */
++bool ili_wake_gesture_is_armed;
++EXPORT_SYMBOL_GPL(ili_wake_gesture_is_armed);
++
+ void ili_tp_reset(void)
+ {
+ 	ILI_INFO("edge delay = %d\n", ilits->rst_edge_delay);
+@@ -87,6 +142,7 @@ void ili_input_register(void)
+ 
+ 	/* Gesture keys register */
+ 	input_set_capability(ilits->input, EV_KEY, KEY_POWER);
++	input_set_capability(ilits->input, EV_KEY, KEY_WAKEUP);
+ 	input_set_capability(ilits->input, EV_KEY, KEY_GESTURE_UP);
+ 	input_set_capability(ilits->input, EV_KEY, KEY_GESTURE_DOWN);
+ 	input_set_capability(ilits->input, EV_KEY, KEY_GESTURE_LEFT);
+@@ -680,14 +736,21 @@ static void ili_resume_work(struct work_struct *work)
+ 	gpio_set_value(ilits->tp_rst, 1);
+ 	if (ili_sleep_handler(TP_RESUME) < 0)
+ 		ILI_ERR("TP resume failed\n");
++	ili_wake_gesture_apply();
+ }
+ 
+ static int ili_ts_suspend(struct device *dev)
+ {
+ 	ILI_INFO("Enter\n");
++	ili_wake_gesture_is_armed = ilits->gesture;
+ 	if (ili_sleep_handler(TP_DEEP_SLEEP) < 0)
+ 		ILI_ERR("TP suspend failed\n");
+-	ili_config_spi(1);
++	/*
++	 * In gesture mode the IC is read over SPI when it signals a gesture,
++	 * so the chip select must stay with the SPI controller.
++	 */
++	if (!ilits->gesture)
++		ili_config_spi(1);
+ //	gpio_set_value(ilits->tp_rst, 0);
+ 
+ 	return 0;
+diff --git a/drivers/input/touchscreen/ilitek_v3/ilitek_v3_spi.c b/drivers/input/touchscreen/ilitek_v3/ilitek_v3_spi.c
+index 44b9614d0..096deb1ca 100755
+--- a/drivers/input/touchscreen/ilitek_v3/ilitek_v3_spi.c
++++ b/drivers/input/touchscreen/ilitek_v3/ilitek_v3_spi.c
+@@ -727,6 +727,12 @@ static int ilitek_spi_probe(struct spi_device *spi)
+ 	ilits->ges_sym.alphabet_two_line_2_bottom = ALPHABET_TWO_LINE_2_BOTTOM;
+ 	ilits->ges_sym.alphabet_F = ALPHABET_F;
+ 	ilits->ges_sym.alphabet_AT = ALPHABET_AT;
++	/*
++	 * Only the double tap is reported as a key; do not have the IC wake
++	 * the phone for swipes and letters nobody listens to.
++	 */
++	memset(&ilits->ges_sym, 0, sizeof(ilits->ges_sym));
++	ilits->ges_sym.double_tap = DOUBLE_TAP;
+ #endif
+ 
+ 	if (ili_core_spi_setup(SPI_CLK) < 0)
+diff --git a/drivers/input/touchscreen/ilitek_v3/ilitek_v3_touch.c b/drivers/input/touchscreen/ilitek_v3/ilitek_v3_touch.c
+index 8b04551eb..a819de843 100755
+--- a/drivers/input/touchscreen/ilitek_v3/ilitek_v3_touch.c
++++ b/drivers/input/touchscreen/ilitek_v3/ilitek_v3_touch.c
+@@ -2075,9 +2075,10 @@ void ili_report_gesture_mode(u8 *buf, int len)
+ 	switch (gc->code) {
+ 	case GESTURE_DOUBLECLICK:
+ 		ILI_INFO("Double Click key event\n");
+-		input_report_key(input, KEY_GESTURE_POWER, 1);
++		/* Not KEY_POWER: user space must be able to tell it from the key. */
++		input_report_key(input, KEY_WAKEUP, 1);
+ 		input_sync(input);
+-		input_report_key(input, KEY_GESTURE_POWER, 0);
++		input_report_key(input, KEY_WAKEUP, 0);
+ 		input_sync(input);
+ 		gc->type  = GESTURE_DOUBLECLICK;
+ 		gc->clockwise = 1;

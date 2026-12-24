@@ -1,9 +1,9 @@
 require recipes-core/android-system-image/android-system-image.inc
-require recipes-core/android-system-image/halium-luneos-gsi-16.inc
+require recipes-core/android-system-image/halium-luneos-gsi.inc
 
 COMPATIBLE_MACHINE = "a002"
 
-# The Zenfone AR runs the device-agnostic arm64 16.0 GSI as its Android system,
+# The Zenfone AR runs the device-agnostic arm64 GSI as its Android system,
 # paired with a vendor.img built from the stock Nougat /vendor. Unlike tissot
 # there is no device (own Halium 9) build: the stock ROM is Android 7.0 only and
 # there is no LineageOS tree for this phone, so the GSI is the only system.img
@@ -16,11 +16,11 @@ COMPATIBLE_MACHINE = "a002"
 # ril ...). It is a raw ext4 image published next to the GSI, not derived here
 # from a monolithic system.img the way bullhead's is.
 
-# The arm64 GSI (halium_arm64), from halium-luneos-gsi-16.inc.
-PV = "${HALIUM_LUNEOS_GSI16_PV}"
-A002_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI16_RELEASE}"
-A002_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI16_TARBALL}"
-A002_GSI_SHA256  ?= "${HALIUM_LUNEOS_GSI16_SHA256}"
+# The arm64 GSI (halium_arm64), from halium-luneos-gsi.inc.
+PV = "${HALIUM_LUNEOS_GSI_PV}"
+A002_GSI_RELEASE ?= "${HALIUM_LUNEOS_GSI_RELEASE}"
+A002_GSI_TARBALL ?= "${HALIUM_LUNEOS_GSI_TARBALL}"
+A002_GSI_SHA256  ?= "${HALIUM_LUNEOS_GSI_SHA256}"
 
 # The A002 vendor.img, published at webOS-ports/halium-images. Raw ext4 (not a
 # sparse Android image), so the build.prop injection below can edit it in place

@@ -1,0 +1,13 @@
+[Unit]
+Description=Grow the LuneOS filesystems to fill the SD card (first boot)
+ConditionPathExists=!/var/lib/talkman/growfs.done
+After=local-fs.target
+Before=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/talkman-growfs.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

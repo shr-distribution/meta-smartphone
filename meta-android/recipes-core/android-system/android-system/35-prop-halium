@@ -1,0 +1,59 @@
+#!/bin/sh
+
+# Builds the property file lxc-config binds over the GSI's
+# /system/etc/prop.halium: the device's static overrides
+# (/usr/lib/droid-system-overlay/etc/prop.halium, if the image has one) plus
+# the properties that can only be known at start-up.
+#
+# ro.fstype.data: Android's init sets it when it mounts /data. In this
+# container /data is a bind of /android/data, mounted by the initramfs, and
+# init never mounts it, so the property stays empty. Pixel Android 17 vendors
+# (init.persist.rc on zumapro, zuma, malibu, laguna) create /data/vendor/ss and
+# restart storageproxyd only "on property:ro.fstype.data=*"; without it Trusty
+# secure storage never reports ready (ro.vendor.trusty.storage.fs_ready), the
+# Goodix fingerprint Trusty app is never loaded, and the fingerprint HAL
+# answers everything with "Goodix Fingerprint Engine not initialized!"
+# (FP_ERROR_UNABLE_TO_PROCESS). The value is read from the mount table, because
+# userdata is ext4 after the LuneOS fastboot flow but may be f2fs on a phone
+# installed another way.
+#
+# The second prop.halium entry in lxc-config binds this file over the first;
+# it is optional, so if this hook writes nothing the static file still applies.
+
+STATIC=/usr/lib/droid-system-overlay/etc/prop.halium
+OUT=/run/lxc-android/prop.halium
+
+name=$(basename "$0")
+
+data_fstype() {
+    for mp in /android/data /userdata; do
+        fs=$(awk -v mp="$mp" '$2 == mp { fs = $3 } END { print fs }' /proc/self/mounts)
+        [ -n "$fs" ] && { echo "$fs"; return 0; }
+    done
+    return 1
+}
+
+mkdir -p "${OUT%/*}"
+tmp="$OUT.tmp"
+{
+    if [ -r "$STATIC" ]; then
+        cat "$STATIC"
+        echo
+    fi
+    echo "# Added at container start by $name"
+    if grep -q '^ro\.fstype\.data=' "$STATIC" 2>/dev/null; then
+        echo "# ro.fstype.data: set by $STATIC"
+    elif fs=$(data_fstype); then
+        echo "ro.fstype.data=$fs"
+    else
+        echo "# ro.fstype.data: /android/data not mounted, left unset"
+    fi
+} > "$tmp"
+if [ -s "$tmp" ] && chmod 0644 "$tmp" && mv "$tmp" "$OUT"; then
+    echo "$name: wrote $OUT ($(grep -c '^[^#]' "$OUT") properties)"
+else
+    rm -f "$tmp"
+    echo "$name: failed to write $OUT"
+fi
+
+exit 0

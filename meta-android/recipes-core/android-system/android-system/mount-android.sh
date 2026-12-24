@@ -175,10 +175,19 @@ if [ -e /dev/mapper/dynpart-vendor ] || [ -e "/dev/mapper/dynpart-vendor$ab_slot
 elif ! command -v parse-android-dynparts >/dev/null 2>&1; then
     log "parse-android-dynparts missing; cannot map dynamic partitions"
 else
+    # Each A/B slot has its own copy of the metadata, and after an OTA they
+    # differ: slot a's copy still places the _b partitions where they were
+    # before the update. Read the copy of the slot that booted, as Android's
+    # first-stage init does. Without it, a Pixel 7 updated into slot b mapped
+    # dynpart-vendor_b onto old extents, no filesystem mounted there, and the
+    # container's init aborted without a vendor (5 Dec 2026).
+    slot_opt=
+    [ -n "$ab_slot_suffix" ] && slot_opt="--slot=$ab_slot_suffix"
     for meta in super "system$ab_slot_suffix" system; do
         metadev=$(find_partition_path "$meta")
         [ -e "$metadev" ] || continue
-        table=$(parse-android-dynparts "$metadev" 2>/dev/null) || continue
+        # shellcheck disable=SC2086 # slot_opt is one word or nothing
+        table=$(parse-android-dynparts $slot_opt "$metadev" 2>/dev/null) || continue
         [ -n "$table" ] || continue
         if dmsetup create --concise "$table"; then
             # The /dev/mapper/dynpart-* nodes are created asynchronously by
@@ -187,7 +196,8 @@ else
             # creates them synchronously, settle covers the by-label links.
             dmsetup mknodes
             udevadm settle --timeout=10 2>/dev/null
-            log "mapped dynamic partitions from $metadev"
+            log "mapped dynamic partitions from $metadev${ab_slot_suffix:+ (metadata of slot $ab_slot_suffix)}:" \
+                "$(echo "$table" | tr ';' '\n' | cut -d, -f1 | sed 's/^dynpart-//' | tr '\n' ' ')"
         else
             log "WARNING: found LP metadata on $metadev but dmsetup failed"
         fi
@@ -398,6 +408,15 @@ fi
 # vendor ELF's DT_NEEDED found libcamera_metadata.so the only such library.
 # Add others with LUNEOS_VENDOR_LLNDK_EXTRA="libfoo.so ..."; LUNEOS_VENDOR_LLNDK=0
 # turns this off.
+#
+# The vendor's APEXes count as users too. A Pixel ships its camera HAL and face
+# HAL as vendor APEXes (/vendor/apex/*.apex), and on panther (Android 17,
+# cp2a) those are the only files that need libcamera_metadata.so, so with
+# vendor/bin and vendor/lib* alone the check found no user and added nothing:
+# camera provider and face HAL each failed to link and restarted every 5 s
+# (8 Dec 2026). An .apex is a zip with its ext4 payload stored uncompressed, so
+# the name shows up in a plain grep of the file. A compressed .capex hides it;
+# such a vendor needs LUNEOS_VENDOR_LLNDK_EXTRA.
 if [ "${LUNEOS_VENDOR_LLNDK:-1}" = 1 ]; then
     llndk=$ANDROID_ROOT/system/etc/llndk.libraries.txt
     lcpb=$ANDROID_ROOT/system/etc/linker.config.pb
@@ -413,7 +432,8 @@ if [ "${LUNEOS_VENDOR_LLNDK:-1}" = 1 ]; then
             done
             [ "$in_vendor" = 0 ] || continue
             grep -qrsF "$so" "$ANDROID_ROOT/vendor/bin/hw" "$ANDROID_ROOT/vendor/lib/hw" \
-                "$ANDROID_ROOT/vendor/lib64/hw" "$ANDROID_ROOT/vendor/lib" "$ANDROID_ROOT/vendor/lib64" || continue
+                "$ANDROID_ROOT/vendor/lib64/hw" "$ANDROID_ROOT/vendor/lib" "$ANDROID_ROOT/vendor/lib64" \
+                "$ANDROID_ROOT/vendor/apex" || continue
             llndk_add="$llndk_add $so"
         done
     fi
@@ -464,10 +484,22 @@ fi
 # unavailable". Seen on the Galaxy A3 (2015) (MSM8916, no QRTR, no netmgrd);
 # with "net" kept it brought up an LTE data call (29 Nov 2026).
 #
+# Google Tensor (Samsung LSI modem) ships neither: no libsec-ril.so, but
+# rild_exynos and cbd. rild_exynos looks up rmnet0.. in
+# RilApplication::InitInstance; in the container's own namespace there is none,
+# it logs "RIL RESET by RilApplication Init Fail" every two seconds and never
+# registers a radio slot, so ofono has no modem. The Goodix fingerprint HAL
+# fails the same way on its netlink socket (protocol 25 exists only in the
+# host's namespace), and the boot took 77 s instead of 30 s. Found on bluejay
+# (Pixel 6a, Android 16 vendor) by the bluejay port (achunt2143): with "net"
+# kept, ofono shows /ril_0. The Android 12 vendor ships the same two binaries
+# and no libsec-ril.so either.
+#
 # The config is built once for the generic rootfs, so decide here, per device:
 # a kernel that offers QRTR plus a vendor that ships rmt_storage (QMI over QRTR),
 # a vendor that ships netmgrd, a MediaTek modem (a mtk*rild in the vendor, or
-# ccmni interfaces on the host) or a Samsung RIL get the host's network namespace.
+# ccmni interfaces on the host) or a Samsung RIL (libsec-ril.so, or Tensor's
+# rild_exynos / cbd) get the host's network namespace.
 # LUNEOS_LXC_KEEP_NET=0/1 overrides.
 lxc_config=/var/lib/lxc/android/config
 keep_net=${LUNEOS_LXC_KEEP_NET:-}
@@ -483,6 +515,9 @@ if [ -z "$keep_net" ]; then
     elif [ -e "$ANDROID_ROOT/vendor/lib/libsec-ril.so" ] || [ -e "$ANDROID_ROOT/vendor/lib64/libsec-ril.so" ]; then
         keep_net=1
         keep_net_why="Samsung RIL (libsec-ril.so)"
+    elif [ -e "$ANDROID_ROOT/vendor/bin/hw/rild_exynos" ] || [ -e "$ANDROID_ROOT/vendor/bin/cbd" ]; then
+        keep_net=1
+        keep_net_why="Samsung LSI modem (rild_exynos / cbd)"
     else
         for f in "$ANDROID_ROOT"/vendor/bin/hw/mtk*rild "$ANDROID_ROOT"/vendor/bin/mtk*rild \
                  /sys/class/net/ccmni0; do
@@ -494,19 +529,40 @@ if [ -z "$keep_net" ]; then
         done
     fi
 fi
-if [ -w "$lxc_config" ]; then
+# The rootfs is read-only now, and with it the config: edit a copy in /run and
+# bind it over the original, as for the LLNDK lists above. A config made
+# writable again still takes the edit in place.
+set_lxc_keep() {
+    if [ -w "$lxc_config" ]; then
+        sed -i "s/^lxc\.namespace\.keep *=.*/lxc.namespace.keep = $1/" "$lxc_config"
+        return
+    fi
+    mkdir -p /run/luneos-lxc-android &&
+        cp "$lxc_config" /run/luneos-lxc-android/config &&
+        sed -i "s/^lxc\.namespace\.keep *=.*/lxc.namespace.keep = $1/" /run/luneos-lxc-android/config &&
+        mount --bind /run/luneos-lxc-android/config "$lxc_config"
+}
+if [ -r "$lxc_config" ]; then
     keep_line=$(sed -n 's/^lxc\.namespace\.keep *= *//p' "$lxc_config" | head -n 1)
     case " $keep_line " in
         *" net "*) has_net=1 ;;
         *) has_net=0 ;;
     esac
     if [ "$keep_net" = 1 ] && [ "$has_net" = 0 ]; then
-        sed -i "s/^lxc\.namespace\.keep *=.*/lxc.namespace.keep = $keep_line net/" "$lxc_config"
-        log "$keep_net_why: the container keeps the host network namespace"
+        if set_lxc_keep "$keep_line net"; then
+            log "$keep_net_why: the container keeps the host network namespace"
+        else
+            log "WARNING: $keep_net_why, but $lxc_config could not be changed: the container gets its own network namespace"
+        fi
     elif [ "$keep_net" = 0 ] && [ "$has_net" = 1 ] && [ -n "${LUNEOS_LXC_KEEP_NET:-}" ]; then
-        sed -i "s/^lxc\.namespace\.keep *=.*/lxc.namespace.keep = $(echo " $keep_line " | sed 's/ net / /; s/^ *//; s/ *$//')/" "$lxc_config"
-        log "LUNEOS_LXC_KEEP_NET=0: the container gets its own network namespace"
+        if set_lxc_keep "$(echo " $keep_line " | sed 's/ net / /; s/^ *//; s/ *$//')"; then
+            log "LUNEOS_LXC_KEEP_NET=0: the container gets its own network namespace"
+        else
+            log "WARNING: LUNEOS_LXC_KEEP_NET=0, but $lxc_config could not be changed"
+        fi
     fi
+else
+    log "WARNING: no $lxc_config to set the container's network namespace in"
 fi
 
 # --- persist ----------------------------------------------------------------
@@ -665,6 +721,14 @@ cat "$fstab" | while read -r src dst fstype flags _rest; do
         /mnt/*) target="$dst" ;;
         *)      target="$ANDROID_ROOT$dst" ;;
     esac
+    # A pre-Treble MediaTek vendor mounts its factory data at the root of the
+    # filesystem, where the read-only GSI has no directory for it. /mnt/vendor is
+    # where later ones keep it, and the container shares that with the host.
+    if [ ! -d "$target" ]; then
+        case "$dst" in
+            /nvdata|/nvcfg|/protect_f|/protect_s) target="/mnt/vendor$dst" ;;
+        esac
+    fi
     mountpoint -q "$target" 2>/dev/null && continue
     if [ ! -d "$target" ] && ! mkdir -p "$target" 2>/dev/null; then
         log "skipping $dst: cannot create $target (read-only GSI and no such directory)"
@@ -675,6 +739,19 @@ cat "$fstab" | while read -r src dst fstype flags _rest; do
         || log "WARNING: failed to mount $path at $target"
 done
 done
+
+# The audio HAL, libnvram and the kernel's Wi-Fi driver all read the factory
+# calibration through /data/nvram, which the vendor's init links to /nvdata. Where
+# that does not exist, point the link at the real place. Init leaves a link that is
+# already there alone. Without it the audio HAL does not open and Wi-Fi has no
+# address of its own.
+if mountpoint -q /mnt/vendor/nvdata 2>/dev/null && [ -d "$ANDROID_ROOT/data" ] &&
+        [ ! -e "$ANDROID_ROOT/nvdata" ] &&
+        { [ -L "$ANDROID_ROOT/data/nvram" ] || [ ! -e "$ANDROID_ROOT/data/nvram" ]; } &&
+        [ "$(readlink "$ANDROID_ROOT/data/nvram" 2>/dev/null)" != /mnt/vendor/nvdata ]; then
+    ln -sfn /mnt/vendor/nvdata "$ANDROID_ROOT/data/nvram" &&
+        log "linked /data/nvram to /mnt/vendor/nvdata"
+fi
 
 # Mount the APEX modules recorded by the last mount-apexes.py run, if that run
 # was for the same request and every module file is still the same size and
@@ -1052,6 +1129,86 @@ for _p in vendor_dlkm odm; do
     fi
 done
 
+# No odm partition, but an odm folded into the vendor image: a ROM for a device
+# without an odm image gets the build system's default TARGET_COPY_OUT_ODM,
+# vendor/odm (the Sony loire phones under LineageOS 20, suzu, ship their camera
+# sensor libraries there), and stock Android's /odm is a symlink to it. The
+# GSI's /odm is a plain directory, so without this the container's /odm has no
+# lib and the camera stack, which dlopens /odm/lib/libmmcamera_<sensor>.so,
+# finds no sensors ("dlopen of libmmcamera_imx300.so failed"; 0 cameras).
+# Bound to the host /odm, which lxc-config passes on like a real partition.
+if ! mountpoint -q /odm && [ -d "$ANDROID_ROOT/vendor/odm" ] \
+   && [ -n "$(ls -A "$ANDROID_ROOT/vendor/odm" 2>/dev/null)" ]; then
+    mkdir -p /odm
+    mount --bind "$ANDROID_ROOT/vendor/odm" /odm \
+        && log "bound $ANDROID_ROOT/vendor/odm to /odm for the container"
+fi
+
+# --- known binary fixes to vendor_dlkm modules ------------------------------
+# Each tied to one exact vendor build by sha256: a patched copy is made in
+# /run, used only if it comes out as the expected sha256, and bound over the
+# vendor's file. The container sees the bind because lxc-config shares
+# /vendor_dlkm with rbind. Any other build is left alone.
+#
+# mali_kbase (Pixel 6a, bluejay): gpu_dvfs_kctx_init() looks the caller up by
+# its tgid with find_get_pid() + get_pid_task() and uses the task without a
+# NULL check. Inside the container's PID namespace the lookup fails, so the
+# first GPU context oopses the kernel (gpu_dvfs_kctx_init+0x50 on Android 16):
+# no display, a reset every ~32 s. The fix loads PID 1, the container's init,
+# instead of the tgid: ldr w0,[x9] (A16) / ldr w0,[x8] (A12) -> mov w0,#1, at
+# gpu_dvfs_kctx_init+0x34 in both builds. Found and first fixed on Android 16
+# by the bluejay port (achunt2143); the Android 12 site by the A12 tester.
+#   bp4a.251205.006 (Android 16): .text 0x72c50, file offset 0x9cae4
+#   CP1A.260405.005 (Android 16): .text 0x6f9a0, file offset 0x98aac
+#   CP4A.261205.008.B2 (Android 17): .text 0x6fd9c, file offset 0x98ec8
+#   CP4A.261105.040.A1 (Android 17): .text 0x6fd9c, file offset 0x98ec8
+#   SD2A.220601.002.B1 (Android 12): .text 0x60f10, file offset 0x61f10. The
+#     initramfs already loads a patched copy from vendor_boot; this covers
+#     the identical file in vendor_dlkm.
+# mali_kbase (Pixel 7, panther): the same function in Google's gs201 build,
+# the same bug (the task from get_pid_task() is dereferenced unchecked) and
+# the same fix, ldr w0,[x9] -> mov w0,#1 at gpu_dvfs_kctx_init+0x34.
+#   cp2a.260705.006 (Android 17): .text 0x6dfec, file offset 0xacd84
+# mali_kbase (Pixel 9a, tegu): Google's zumapro build, in vendor_dlkm here (on
+# the Pixel 9, tokay, it is in vendor_kernel_boot and the initramfs patches
+# it). The same bug and the same fix, ldr w0,[x9] -> mov w0,#1 at
+# gpu_dvfs_kctx_init+0x34.
+#   CP3A.261005.005 (Android 17): .text 0x6ec80, file offset 0xadaf8
+#
+# Fields: file, sha256 before, file offset, 4 bytes (octal), sha256 after.
+VENDOR_DLKM_PATCHES="
+mali_kbase.ko 57bd8597509063c4c949f765a91f798b837840bd1db3e51cc7048e8ce1fe947f 641764 \040\000\200\122 32c1bf5cf14c3884692aff9f65d5b81fc175c008a9740e63cc59e3bb31516a6e
+mali_kbase.ko e7197872d06a1d0ddcf155ecca0704977f1ea6db73f76c76444e865005b338c1 401168 \040\000\200\122 a82e769772fe09a27448677633f490e0264201381bdcc71754d678477859db7e
+mali_kbase.ko bd66de67604175a9a166688ec6fb0b2076d2154d898e73c05db939d733899717 707972 \040\000\200\122 d17b4e3e38eab9acb046177505fb56c001d754772be291e02c7f77dedb1e5bf7
+mali_kbase.ko a053289d2ea0fcae05fff1fe711be3bcfaa1960fb30e37fb3041a462291722c3 625324 \040\000\200\122 85825e8b86d7491ddb1fabd7c7fda543b9214b738343c8e94e3d8b77f97eaadf
+mali_kbase.ko d74ae188bdffd51601a9a3debe28996a3b6b531e56da17ca8b595486ec317a6c 626376 \040\000\200\122 bdbffcd8bf2b91f1b94681f76db4a8e286baf07247609b92a28f983ae9e799cb
+mali_kbase.ko 7112452c37de9b8eedab559189c4824cdd05ff0056e2fb44ea90d3e1e1219900 626376 \040\000\200\122 1f8b58c19b674016d224bf807946a56738a033295ae397a19df7367954c24e09
+mali_kbase.ko ca86b7bafb1980b522c431bbac1f4f478254c1105aca7f42c74502628e6610a7 711416 \040\000\200\122 3d42ae3ba0446624ef60d3689fdeb42f7f0340cfb07c97a569a7c4032adf0596
+"
+patch_vendor_dlkm_modules() {
+    _pd=/vendor_dlkm/lib/modules
+    [ -d "$_pd" ] || return 0
+    printf '%s\n' "$VENDOR_DLKM_PATCHES" | while read -r _pf _pbefore _poff _pbytes _pafter; do
+        [ -n "$_pf" ] && [ -f "$_pd/$_pf" ] || continue
+        # Already bound over by an earlier start of this service: then the
+        # file reads as the patched build and nothing matches here.
+        [ "$(sha256sum "$_pd/$_pf" | cut -d' ' -f1)" = "$_pbefore" ] || continue
+        _pcopy=/run/luneos-vendor_dlkm/$_pf
+        mkdir -p /run/luneos-vendor_dlkm
+        # shellcheck disable=SC2059 # the field is the octal escapes to write
+        cp "$_pd/$_pf" "$_pcopy" &&
+            printf "$_pbytes" | dd of="$_pcopy" bs=1 seek="$_poff" conv=notrunc 2>/dev/null
+        if [ "$(sha256sum "$_pcopy" 2>/dev/null | cut -d' ' -f1)" = "$_pafter" ] &&
+           mount --bind "$_pcopy" "$_pd/$_pf"; then
+            log "vendor_dlkm: patched $_pf bound over the vendor's (see VENDOR_DLKM_PATCHES)"
+        else
+            rm -f "$_pcopy"
+            log "WARNING: vendor_dlkm: patching $_pf failed, the vendor's copy stays"
+        fi
+    done
+}
+patch_vendor_dlkm_modules
+
 load_vendor_dlkm_modules
 
 # Point libprocessgroup at the container's cgroup descriptions.
@@ -1077,7 +1234,8 @@ load_vendor_dlkm_modules
 link_cgroup_descriptions() {
     for _f in cgroups.json task_profiles.json; do
         [ -e "$ANDROID_ROOT/system/etc/$_f" ] || continue
-        [ -e "/etc/$_f" ] && continue
+        # Shipped by android-system now; only an older rootfs lacks them.
+        { [ -e "/etc/$_f" ] || [ -L "/etc/$_f" ]; } && continue
         ln -sf "$ANDROID_ROOT/system/etc/$_f" "/etc/$_f" 2>/dev/null &&
             log "linked /etc/$_f -> $ANDROID_ROOT/system/etc/$_f"
     done

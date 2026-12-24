@@ -1,0 +1,42 @@
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sun, 6 Dec 2026 18:44:27 +0100
+Subject: [PATCH] halium: make a directory rootfs read-only by its own mount
+
+A rootfs in a directory on userdata (/data/halium-rootfs) is bind-mounted
+at /halium-system. In user mode mountroot then ran "mount -o remount,ro"
+on it, which without "bind" remounts the filesystem underneath: all of
+userdata went read-only, and with it /var, /home and the Android
+container's /data. On the SM-T113 lxc-start could not open its log and
+the container never started; the boot stopped at the Samsung logo.
+
+Remount only the bind mount read-only (remount,bind,ro). An image file
+or a system partition keeps the plain remount.
+
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Upstream-Status: Pending
+---
+ scripts/halium | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/scripts/halium b/scripts/halium
+index a33a713..b0bc3dd 100644
+--- a/scripts/halium
++++ b/scripts/halium
+@@ -671,7 +671,16 @@ mountroot() {
+ 	else
+ 		# Neither of those exist, remount read-only
+ 		tell_kmsg "mounting $_syspart $imagefile (user mode)"
+-		mount -o remount,ro /halium-system
++		if [ -z "$_syspart" ] && [ -d "$imagefile" ]; then
++			# The root is a bind of a directory on userdata. A remount
++			# without "bind" changes the filesystem, not this mount: all
++			# of userdata would go read-only, and with it /var, /home and
++			# the Android container's /data. Make only this mount
++			# read-only.
++			mount -o remount,bind,ro /halium-system
++		else
++			mount -o remount,ro /halium-system
++		fi
+ 		mountroot_status="$?"
+ 		[ "$mountroot_status" = 0 ] || \
+ 			tell_kmsg "WARNING: remount,ro of /halium-system failed (rc=$mountroot_status)"
