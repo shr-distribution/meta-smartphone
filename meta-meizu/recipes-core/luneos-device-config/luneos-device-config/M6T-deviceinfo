@@ -1,0 +1,15 @@
+# Tier 1 adaptation for the Meizu M6T (MT6750, codename M6T). Only what the
+# luneos-device-config generators cannot derive from the running kernel belongs
+# here; panel size, density and input nodes are all derived at boot.
+#
+# The directory name must equal the codename luneos-device-config derives. On
+# this device both "luneos-adaptation --codename" and getprop ro.product.device
+# return "M6T" (confirmed live over adb on the booted port, 2026-12-23).
+#
+# The M6T panel is 720x1440 and is mounted physically upside down relative to
+# the way the device is held: the stock Flyme firmware scans it out rotated
+# 180deg. Without this the compositor comes up r0 and the whole UI is upside
+# down. r180 rotates scanout; on the webOS hwcomposer QPA the output rotation
+# carries touch through the rotated item tree, so 20-surface-manager-env derives
+# touch_rotate from this geometry and evdevtouch is not rotated again.
+deviceinfo_compositor_geometry="720x1440+0+0r180s1"

@@ -933,6 +933,22 @@ process_bind_mounts() {
         touch $datadir/.firstboot_done
     fi
 
+    # Bring-up: authorise a baked-in adb key on every boot, so a headless
+    # device - no screen yet to approve a host on, which is where devmode asks -
+    # is reachable over adb. /adb_keys.seed is installed into the initramfs only
+    # for machines that ship one (meta-<vendor> bbappend); absent, this is a
+    # no-op. Idempotent: a key is appended only when not already authorised.
+    if [ -s /adb_keys.seed ]; then
+        mkdir -p $datadir/var/lib/adbd
+        while read -r seedkey; do
+            [ -n "$seedkey" ] || continue
+            if ! grep -qxF "$seedkey" $datadir/var/lib/adbd/adb_keys 2>/dev/null; then
+                echo "$seedkey" >> $datadir/var/lib/adbd/adb_keys
+                tell_kmsg "authorised a baked-in adb key (/adb_keys.seed)"
+            fi
+        done < /adb_keys.seed
+    fi
+
     # before bind-mounting, keep a mount point to the original lxc-android copy
     mkdir -p $datadir/luneos-lxc-android
     mount -o bind ${rootmnt}/var/lib/lxc/android $datadir/luneos-lxc-android

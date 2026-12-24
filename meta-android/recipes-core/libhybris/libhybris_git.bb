@@ -25,6 +25,7 @@ SRC_URI = "git://github.com/webOS-ports/libhybris;branch=herrie/android16-tls;pr
     file://0005-linker-fall-back-only-to-a-mounted-VNDK-APEX.patch \
     file://0006-hwcomposer-window-ask-for-GRALLOC_USAGE_HW_RENDER.patch \
     file://0007-properties-do-not-ask-init-for-a-property-from-Andro.patch \
+    file://0008-hooks-shadow-pthread-keys-for-old-Mali-TLS-scan.patch \
 "
 
 S = "${UNPACKDIR}/${BB_GIT_DEFAULT_DESTSUFFIX}/hybris"

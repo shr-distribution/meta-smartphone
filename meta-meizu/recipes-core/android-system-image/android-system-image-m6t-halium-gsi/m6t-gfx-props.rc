@@ -1,0 +1,10 @@
+# Meizu M6T: the MT6750 HALs are named *.mt6750.so, but the stock build.prop sets
+# ro.board.platform=mt6755 and leaves the per-class ro.hardware.* keys unset, so
+# hw_get_module() cannot find them (none of its search keys resolve to the mt6750
+# variant). Point the loader at the mt6750 variant for each affected class:
+#   hwcomposer/gralloc  - before the a9 composer@2.1 and allocator@2.0 services start
+#   audio.primary       - before PulseAudio loads module-droid-card (audio.primary.mt6750.so)
+on early-init
+    setprop ro.hardware.hwcomposer mt6750
+    setprop ro.hardware.gralloc mt6750
+    setprop ro.hardware.audio.primary mt6750
