@@ -98,6 +98,14 @@ HALIUM_LEGACY_LD_SHIMS = " \
     libpqservice.so|libpermcache_shim.so \
     libmedia.so|libpermcache_shim.so \
 "
+# These daemons call liblog without linking it, so the Android 16 linker refuses to start them.
+HALIUM_LEGACY_LD_SHIMS += " \
+    fuelgauged|liblog.so \
+    fuelgauged_nvram|liblog.so \
+    nvram_daemon|liblog.so \
+    thermal_manager|liblog.so \
+    mnld|liblog.so \
+"
 
 # The old tree has 64-bit copies of these ICU and liblogwrap libraries in /vendor/lib, where they hide the
 # 32-bit ICU 60 of /system/lib that libmedia.so is built against. Its 32-bit libxml2.so wants ICU 56, which
@@ -116,6 +124,28 @@ HALIUM_LEGACY_DROP_FILES = " \
 # libpqservice.so now gets. The display is set up without it, so leave it out rather than start it.
 HALIUM_LEGACY_SKIP_SERVICES += "pq"
 
+# Vendor services that can do nothing here. init restarts each of them every five seconds for ever, which
+# kept the load of the idle phone above 10.
+# 64-bit programs; the GSI is 32-bit only:
+HALIUM_LEGACY_SKIP_SERVICES += " \
+    aal akmd09911 batterywarning ifaad program_binary teei_daemon thermald vendor.fps_hal \
+    vendor.gnss_service vendor.health-hal-1-0 vendor.thermal-hal-1-0 vendor.wifi_hal_legacy \
+"
+# Calibration daemons of magnetometers the M6T does not have (it has an MMC3630X):
+HALIUM_LEGACY_SKIP_SERVICES += " \
+    akmd8963 akmd8975 ami304d bmm050d geomagneticd mc6420d msensord orientationd s62xd \
+"
+# Programs that exit at once, for want of libraries or services of the Flyme framework. The camera provider
+# is among them: there is no working camera driver yet.
+HALIUM_LEGACY_SKIP_SERVICES += " \
+    MtkCodecService NvRAMAgent ThermalIndicator agpsd epdg_wod ged_srv mobile_log_d slpd thermal \
+    thermalloadalgod vendor.camera-provider-2-4 vtservice \
+"
+# Loggers for MediaTek's desktop tools, the IMS stack, and the boot logo writer:
+HALIUM_LEGACY_SKIP_SERVICES += " \
+    bootlogoupdater emdlogger1 emdlogger2 emdlogger3 emdlogger5 mal-daemon mdlogger netdiag \
+"
+
 do_install:append() {
     install -d ${D}${sysconfdir}/systemd/system.conf.d
     install -m 0644 ${UNPACKDIR}/20-hybris-sphal.conf ${D}${sysconfdir}/systemd/system.conf.d/20-hybris-sphal.conf
@@ -125,6 +155,7 @@ do_install:append() {
 # (Flyme 6.3.4.1Q), in place of the empty one.
 HALIUM_LEGACY_EXTRA_FILES += " \
     ${HALIUM_LEGACY_A9_BT} \
+    ${HALIUM_LEGACY_A9_SENSORS} \
     m6t-bt-props.rc:/etc/init/m6t-bt-props.rc:644 \
     audio_device.xml:/etc/audio_device.xml:644:replace \
     m6t-vintf-manifest.xml:/etc/vintf/manifest.xml:644 \

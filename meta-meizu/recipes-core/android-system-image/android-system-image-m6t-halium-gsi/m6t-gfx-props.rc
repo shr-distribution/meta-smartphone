@@ -4,7 +4,9 @@
 # variant). Point the loader at the mt6750 variant for each affected class:
 #   hwcomposer/gralloc  - before the a9 composer@2.1 and allocator@2.0 services start
 #   audio.primary       - before PulseAudio loads module-droid-card (audio.primary.mt6750.so)
+#   sensors             - before the sensors@1.0 service starts (sensors.mt6750.so)
 on early-init
     setprop ro.hardware.hwcomposer mt6750
     setprop ro.hardware.gralloc mt6750
     setprop ro.hardware.audio.primary mt6750
+    setprop ro.hardware.sensors mt6750
