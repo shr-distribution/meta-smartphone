@@ -12,6 +12,12 @@
 #
 #   HALIUM_LEGACY_A9_CAMERA   camera provider, for a device with a camera HAL (camera.<board>.so)
 #   HALIUM_LEGACY_A9_BT       Bluetooth service, for a device with a libbt-vendor.so
+#   HALIUM_LEGACY_A9_CONFIGSTORE  32-bit configstore service in place of a 64-bit one the vendor has
+#   HALIUM_LEGACY_A9_VNDSERVICEMANAGER  the same for vndservicemanager, with the libselinux_stubs.so that the
+#                             GSI's init.halium.rc preloads into it. That file defines the service, whatever
+#                             the vendor's own .rc says, and always starts /vendor/bin/vndservicemanager
+#   HALIUM_LEGACY_A9_NATIVEHELPER libnativehelper.so, for a vendor that links it and an old image whose copy
+#                             is not in /system/lib
 #   HALIUM_LEGACY_A9_RIL      rild and the libril it links, for a device with a Qualcomm modem
 #   HALIUM_LEGACY_A9_OMX      the OMX service, for a device with vendor OMX codecs (libstagefrighthw.so);
 #                             hybris-resource-manager.rc is what lets the recorder create an encoder
@@ -60,6 +66,17 @@ HALIUM_LEGACY_A9_BT = " \
     ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.bluetooth@1.0-service:/bin/hw/android.hardware.bluetooth@1.0-service:755 \
     ${HALIUM_LEGACY_A9_BIN}/lib/hw/android.hardware.bluetooth@1.0-impl.so:/lib/hw/android.hardware.bluetooth@1.0-impl.so:644 \
     android.hardware.bluetooth@1.0-service.rc:/etc/init/android.hardware.bluetooth@1.0-service.rc:644 \
+"
+HALIUM_LEGACY_A9_CONFIGSTORE = " \
+    ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.configstore@1.1-service:/bin/hw/android.hardware.configstore@1.1-service:755:replace \
+    ${HALIUM_LEGACY_A9_BIN}/lib/libhwminijail.so:/lib/libhwminijail.so:644 \
+"
+HALIUM_LEGACY_A9_VNDSERVICEMANAGER = " \
+    ${HALIUM_LEGACY_A9_BIN}/bin/vndservicemanager:/bin/vndservicemanager:755:replace \
+    ${HALIUM_LEGACY_A9_BIN}/lib/libselinux_stubs.so:/lib/libselinux_stubs.so:644 \
+"
+HALIUM_LEGACY_A9_NATIVEHELPER = " \
+    ${HALIUM_LEGACY_A9_BIN}/lib/libnativehelper.so:/lib/libnativehelper.so:644 \
 "
 HALIUM_LEGACY_A9_RIL = " \
     ${HALIUM_LEGACY_A9_BIN}/bin/hw/rild:/bin/hw/rild:755 \
