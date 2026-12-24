@@ -21,12 +21,14 @@ S = "${UNPACKDIR}"
 
 SRC_URI = " \
     file://mtk-conninfra-init.c \
+    file://mtk-wmt-init.c \
     file://mtk-wifi-nvram.c \
     file://mtk-load-modules.sh \
     file://mtk-bt-address.sh \
     file://mtk-bt-bringup.sh \
     file://mtk-fuelgauged.sh \
     file://mtk-conninfra-init.service \
+    file://mtk-wmt-init.service \
     file://mtk-connectivity-modules.service \
     file://mtk-connectivity-wifi.service \
     file://mtk-connectivity-bt.service \
@@ -40,12 +42,14 @@ inherit systemd
 # combo driver takes no other trigger).
 do_compile() {
     ${CC} ${CFLAGS} ${LDFLAGS} -o ${B}/mtk-conninfra-init ${UNPACKDIR}/mtk-conninfra-init.c
+    ${CC} ${CFLAGS} ${LDFLAGS} -o ${B}/mtk-wmt-init       ${UNPACKDIR}/mtk-wmt-init.c
     ${CC} ${CFLAGS} ${LDFLAGS} -o ${B}/mtk-wifi-nvram     ${UNPACKDIR}/mtk-wifi-nvram.c
 }
 
 do_install() {
     install -d ${D}${sbindir} ${D}${bindir}
     install -m 0755 ${B}/mtk-conninfra-init          ${D}${sbindir}/mtk-conninfra-init
+    install -m 0755 ${B}/mtk-wmt-init                ${D}${sbindir}/mtk-wmt-init
     install -m 0755 ${B}/mtk-wifi-nvram              ${D}${sbindir}/mtk-wifi-nvram
     install -m 0755 ${UNPACKDIR}/mtk-load-modules.sh ${D}${sbindir}/mtk-load-modules.sh
     install -m 0755 ${UNPACKDIR}/mtk-fuelgauged.sh   ${D}${sbindir}/mtk-fuelgauged.sh
@@ -54,6 +58,7 @@ do_install() {
 
     install -d ${D}${systemd_system_unitdir}
     install -m 0644 ${UNPACKDIR}/mtk-conninfra-init.service       ${D}${systemd_system_unitdir}
+    install -m 0644 ${UNPACKDIR}/mtk-wmt-init.service             ${D}${systemd_system_unitdir}
     install -m 0644 ${UNPACKDIR}/mtk-connectivity-modules.service ${D}${systemd_system_unitdir}
     install -m 0644 ${UNPACKDIR}/mtk-connectivity-wifi.service    ${D}${systemd_system_unitdir}
     install -m 0644 ${UNPACKDIR}/mtk-connectivity-bt.service      ${D}${systemd_system_unitdir}
@@ -62,6 +67,7 @@ do_install() {
 
 SYSTEMD_SERVICE:${PN} = " \
     mtk-conninfra-init.service \
+    mtk-wmt-init.service \
     mtk-connectivity-modules.service \
     mtk-connectivity-wifi.service \
     mtk-connectivity-bt.service \
@@ -73,4 +79,4 @@ SYSTEMD_SERVICE:${PN} = " \
 RDEPENDS:${PN} = "kmod util-linux-hexdump util-linux-nsenter lxc"
 RRECOMMENDS:${PN} = "rfkill"
 
-FILES:${PN} = "${sbindir}/mtk-conninfra-init ${sbindir}/mtk-wifi-nvram ${sbindir}/mtk-load-modules.sh ${bindir}/mtk-bt-address.sh ${bindir}/mtk-bt-bringup.sh ${sbindir}/mtk-fuelgauged.sh"
+FILES:${PN} = "${sbindir}/mtk-conninfra-init ${sbindir}/mtk-wmt-init ${sbindir}/mtk-wifi-nvram ${sbindir}/mtk-load-modules.sh ${bindir}/mtk-bt-address.sh ${bindir}/mtk-bt-bringup.sh ${sbindir}/mtk-fuelgauged.sh"

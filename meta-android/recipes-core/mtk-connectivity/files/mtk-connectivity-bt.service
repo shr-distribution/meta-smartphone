@@ -1,6 +1,6 @@
 [Unit]
 Description=MediaTek Bluetooth bring-up (nvram MAC + container HAL owner)
-After=android-system.service mtk-connectivity-modules.service mtk-conninfra-init.service
+After=android-system.service mtk-connectivity-modules.service mtk-conninfra-init.service mtk-wmt-init.service
 Requires=android-system.service
 Conflicts=shutdown.target actdead.target
 # Globs, not exact names. The WMT era ships bt_drv.ko; the connac era ships

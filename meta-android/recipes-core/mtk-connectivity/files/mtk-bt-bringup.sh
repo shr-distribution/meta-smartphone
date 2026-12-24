@@ -32,9 +32,16 @@ if [ -z "$hal" ]; then
 fi
 log "vendor Bluetooth HAL is $hal"
 
+# Where mtk-wmt-init brought the driver up there is no vendor connsys stage and
+# nothing sets the property: the driver loads its own firmware on first use, and
+# /dev/stpbt existing is all there is to wait for.
+wmt_builtin=
+systemctl -q is-active mtk-wmt-init.service 2>/dev/null && wmt_builtin=yes
+
 i=0
 while [ $i -lt 60 ]; do
-    ready=$(in_android "getprop vendor.connsys.driver.ready" 2>/dev/null)
+    ready=$wmt_builtin
+    [ -n "$ready" ] || ready=$(in_android "getprop vendor.connsys.driver.ready" 2>/dev/null)
     if [ "$ready" = "yes" ] && [ -e /dev/stpbt ]; then
         break
     fi
@@ -49,6 +56,16 @@ fi
 # The container's ueventd creates /dev/stpbt as system:system; the HAL runs as
 # bluetooth and needs it per the vendor ueventd.rc.
 in_android "chown bluetooth:bluetooth /dev/stpbt" || log "could not chown /dev/stpbt"
+
+# The Android 8/9 default HAL (android.hardware.bluetooth@1.0-impl) aborts in
+# Open() with "No Bluetooth Address!" unless a property gives it one; it knows
+# nothing of MediaTek's nvram. A vendor's own HAL reads nvram and ignores this.
+# mtk-bt-address.sh has read the address by now; one already set is kept.
+if [ -s /var/lib/bluetooth/board-address ]; then
+    addr=$(cat /var/lib/bluetooth/board-address)
+    in_android "[ -n \"\$(getprop persist.service.bdroid.bdaddr)\" ] || setprop persist.service.bdroid.bdaddr $addr" \
+        || log "could not pass the Bluetooth address to the HAL"
+fi
 
 # bluebinder and BlueZ go down first. Restarting the HAL under a connected
 # bluebinder leaves it looping on "Remote has died"; systemd then kills it, and
