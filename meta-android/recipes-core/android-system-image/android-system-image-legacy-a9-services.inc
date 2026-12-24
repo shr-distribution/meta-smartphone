@@ -12,6 +12,8 @@
 #
 #   HALIUM_LEGACY_A9_CAMERA   camera provider, for a device with a camera HAL (camera.<board>.so)
 #   HALIUM_LEGACY_A9_BT       Bluetooth service, for a device with a libbt-vendor.so
+#   HALIUM_LEGACY_A9_SENSORS  sensors service around the vendor's sensors.<board>.so, for sensorfw, which
+#                             only talks to a service
 #   HALIUM_LEGACY_A9_CONFIGSTORE  32-bit configstore service in place of a 64-bit one the vendor has
 #   HALIUM_LEGACY_A9_VNDSERVICEMANAGER  the same for vndservicemanager, with the libselinux_stubs.so that the
 #                             GSI's init.halium.rc preloads into it. That file defines the service, whatever
@@ -35,6 +37,7 @@ SRC_URI += " \
     file://android.hardware.graphics.allocator@2.0-service.rc \
     file://crash-dump-noop.rc \
     file://android.hardware.bluetooth@1.0-service.rc \
+    file://android.hardware.sensors@1.0-service.rc \
     file://android.hardware.camera.provider@2.4-service.rc \
     file://camera-provider-wait.sh \
     file://rild.rc \
@@ -66,6 +69,11 @@ HALIUM_LEGACY_A9_BT = " \
     ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.bluetooth@1.0-service:/bin/hw/android.hardware.bluetooth@1.0-service:755 \
     ${HALIUM_LEGACY_A9_BIN}/lib/hw/android.hardware.bluetooth@1.0-impl.so:/lib/hw/android.hardware.bluetooth@1.0-impl.so:644 \
     android.hardware.bluetooth@1.0-service.rc:/etc/init/android.hardware.bluetooth@1.0-service.rc:644 \
+"
+HALIUM_LEGACY_A9_SENSORS = " \
+    ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.sensors@1.0-service:/bin/hw/android.hardware.sensors@1.0-service:755 \
+    ${HALIUM_LEGACY_A9_BIN}/lib/hw/android.hardware.sensors@1.0-impl.so:/lib/hw/android.hardware.sensors@1.0-impl.so:644 \
+    android.hardware.sensors@1.0-service.rc:/etc/init/android.hardware.sensors@1.0-service.rc:644 \
 "
 HALIUM_LEGACY_A9_CONFIGSTORE = " \
     ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.configstore@1.1-service:/bin/hw/android.hardware.configstore@1.1-service:755:replace \
