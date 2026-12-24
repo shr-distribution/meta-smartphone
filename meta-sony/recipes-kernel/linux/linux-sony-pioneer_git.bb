@@ -12,13 +12,15 @@ COMPATIBLE_MACHINE = "^pioneer$"
 DESCRIPTION = "Linux kernel for the Sony Xperia XA2 (pioneer, SDM630), the 4.19 \
 LineageOS tree for the Ganges/Nile platform"
 
-# lineage-23.2 and lineage-24.0 point at the same commit, so this one kernel
-# matches both vendors pioneer may run (Android 16 and Android 17).
+# lineage-24.0, for the Android 17 vendor. lineage-23.2 (the Android 16 vendor)
+# is still at ee6b64dc037d, an ancestor of the commit below; this newer kernel has
+# not been run with that vendor.
 SRC_URI = "git://github.com/LineageOS/android_kernel_sony_sdm660.git;branch=lineage-24.0;protocol=https \
            file://0001-fanotify-declare-old_memcg-in-fanotify_alloc_event.patch \
            file://luneos.cfg \
 "
-SRCREV = "ee6b64dc037d6003e3164d17b16e68cc6aa616ba"
+# What LineageOS 24.0 20261217 was built from (its build-manifest.xml).
+SRCREV = "1cb86c03da01b6a82dd26ffb64b998b23870a374"
 
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
@@ -43,8 +45,8 @@ S = "${UNPACKDIR}/${BP}"
 # writes CONFIG_LOCALVERSION, so any value lands twice (sunfish). The tree's own
 # CONFIG_LOCALVERSION="-perf" does NOT survive: linux.inc deletes it and writes
 # CONFIG_LOCALVERSION="${LOCALVERSION}" (empty) and LOCALVERSION_AUTO=n, so the
-# release is 4.19.325-cip136-st20 (measured, uname -r), not the shipped
-# 4.19.325-cip136-st20-perf-gee6b64dc037d. Nothing here loads modules by path.
+# release is 4.19.325-cip137-st21 (measured, uname -r), without the "-perf-g<commit>"
+# suffix of the shipped one. Nothing here loads modules by path.
 KERNEL_LOCALVERSION = ""
 
 #-----------------------------------------------------------------------------
@@ -67,6 +69,9 @@ KERNEL_LOCALVERSION = ""
 # boot-images.md § The kernel/ramdisk window). So the bound that is proven on
 # this bootloader is not the nominal window but the shipped kernel's size, and
 # do_deploy below asserts that instead.
+#
+# The boot.img of lineage-24.0-20261217 has the same header, with patch level
+# 2026-12 and a 19,960,035 B kernel. Checked for an H3123, 23 Dec 2026.
 #-----------------------------------------------------------------------------
 ANDROID_BOOTIMG_HEADER_VERSION = "0"
 ANDROID_BOOTIMG_PAGESIZE = "4096"
@@ -77,7 +82,7 @@ ANDROID_BOOTIMG_KERNEL_RAM_BASE = "0x80008000"
 ANDROID_BOOTIMG_RAMDISK_RAM_BASE = "0x81000000"
 ANDROID_BOOTIMG_SECOND_RAM_BASE = "0x00000000"
 ANDROID_BOOTIMG_TAGS_RAM_BASE = "0x80000100"
-# The shipped image's os_version word: 17.0.0 / 2026-10. It is NOT cosmetic
+# The shipped image's os_version word: 17.0.0 / 2026-12. It is NOT cosmetic
 # here. xboot evidently hands the header's version and patch level to TZ: the
 # keymaster TA then accepts only a configure() carrying the same pair, and the
 # GSI's phh on-post-data.sh (fixSPL) feeds keymaster exactly what it reads back
@@ -92,7 +97,7 @@ ANDROID_BOOTIMG_TAGS_RAM_BASE = "0x80000100"
 # registered; with the header at 0, neither 0/0 nor 17.0.0/2026-10 did. A
 # RAM boot alone cannot fix it, since getSPL reads the flashed partition.
 # Keep it at the shipped value, never lower.
-ANDROID_BOOTIMG_OS_VERSION = "0x220001aa"
+ANDROID_BOOTIMG_OS_VERSION = "0x220001ac"
 
 # Largest kernel (Image.gz-dtb) proven to boot on this bootloader with the
 # addresses above: the LineageOS 24.0 one. A bigger one is untested territory.
