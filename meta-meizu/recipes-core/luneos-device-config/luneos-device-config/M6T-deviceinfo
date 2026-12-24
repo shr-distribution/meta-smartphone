@@ -9,7 +9,12 @@
 # The M6T panel is 720x1440 and is mounted physically upside down relative to
 # the way the device is held: the stock Flyme firmware scans it out rotated
 # 180deg. Without this the compositor comes up r0 and the whole UI is upside
-# down. r180 rotates scanout; on the webOS hwcomposer QPA the output rotation
-# carries touch through the rotated item tree, so 20-surface-manager-env derives
-# touch_rotate from this geometry and evdevtouch is not rotated again.
+# down. r180 rotates scanout; on the hwcomposer QPA the output rotation already
+# carries touch through the rotated item tree, so touch_rotate is set to 0 to keep
+# 20-surface-manager-env from rotating evdevtouch as well (as on tangorpro).
 deviceinfo_compositor_geometry="720x1440+0+0r180s1"
+deviceinfo_touch_rotate="0"
+
+# Use the served composer (HWC2): the legacy hwcomposer module is only reachable through the container's
+# android.hardware.graphics.composer@2.1 service.
+deviceinfo_force_hwc2="1"

@@ -1,0 +1,11 @@
+service vendor.hwcomposer-2-1 /vendor/bin/hw/android.hardware.graphics.composer@2.1-service
+    # libpermissioncache_shim.so: see permissioncache_shim.c, hwcomposer.mt6750.so links libmedia
+    # libmtk_hwc_shim.so: Android 7 forms of libui and libgui functions, see m6t-vendor-shims
+    setenv LD_PRELOAD /vendor/lib/libpermissioncache_shim.so:/vendor/lib/libmtk_hwc_shim.so
+    interface android.hardware.graphics.composer@2.1::IComposer default
+    class hal animation
+    user system
+    group graphics drmrpc
+    capabilities SYS_NICE
+    onrestart restart surfaceflinger
+    task_profiles ServiceCapacityLow

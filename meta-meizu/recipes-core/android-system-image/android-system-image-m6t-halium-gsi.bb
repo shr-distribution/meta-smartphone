@@ -71,7 +71,55 @@ SRC_URI += " \
     file://m6t-gfx-props.rc \
     file://m6t-bt-props.rc \
     file://audio_device.xml \
+    file://m6t-allocator.rc \
+    file://m6t-composer.rc \
+    file://20-hybris-sphal.conf \
 "
+
+# The old image is a 64-bit build and the GSI is 32-bit only, so the services the vendor brings along as
+# 64-bit binaries (allocator, configstore, vndservicemanager) cannot start. They are replaced with 32-bit
+# ones, and the graphics services get the shims the MT6750 libraries need.
+DEPENDS += "m6t-vendor-shims"
+M6T_SHIMS = "${STAGING_LIBDIR}/m6t-vendor-shims"
+HALIUM_LEGACY_EXTRA_FILES += " \
+    ${HALIUM_LEGACY_A9_CONFIGSTORE} \
+    ${HALIUM_LEGACY_A9_VNDSERVICEMANAGER} \
+    ${HALIUM_LEGACY_A9_NATIVEHELPER} \
+    ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.graphics.allocator@2.0-service:/bin/hw/android.hardware.graphics.allocator@2.0-service:755:replace \
+    m6t-allocator.rc:/etc/init/android.hardware.graphics.allocator@2.0-service.rc:644:replace \
+    m6t-composer.rc:/etc/init/android.hardware.graphics.composer@2.1-service.rc:644:replace \
+    ${M6T_SHIMS}/libmtk_hwc_shim.so:/lib/libmtk_hwc_shim.so:644 \
+    ${M6T_SHIMS}/libmali_compat.so:/lib/libmali_compat.so:644 \
+    ${M6T_SHIMS}/libpermcache_shim.so:/lib/libpermcache_shim.so:644 \
+"
+HALIUM_LEGACY_LD_SHIMS = " \
+    libGLES_mali.so|libmali_compat.so \
+    gralloc.mt6750.so|libmali_compat.so \
+    libpqservice.so|libpermcache_shim.so \
+    libmedia.so|libpermcache_shim.so \
+"
+
+# The old tree has 64-bit copies of these ICU and liblogwrap libraries in /vendor/lib, where they hide the
+# 32-bit ICU 60 of /system/lib that libmedia.so is built against. Its 32-bit libxml2.so wants ICU 56, which
+# exists in no 32-bit form; without it libaudio_param_parser.so gets the one of the VNDK, which needs no ICU.
+# The seccomp policy of configstore is the one of the 64-bit service and kills the 32-bit one with SIGSYS;
+# the service runs without a filter when it finds no policy.
+HALIUM_LEGACY_DROP_FILES = " \
+    /lib/libicuuc.so \
+    /lib/libicui18n.so \
+    /lib/liblogwrap.so \
+    /lib/libxml2.so \
+    /etc/seccomp_policy/configstore@1.1.policy \
+"
+
+# MediaTek's picture-quality daemon has only ever crash-looped here for want of the PermissionCache that
+# libpqservice.so now gets. The display is set up without it, so leave it out rather than start it.
+HALIUM_LEGACY_SKIP_SERVICES += "pq"
+
+do_install:append() {
+    install -d ${D}${sysconfdir}/systemd/system.conf.d
+    install -m 0644 ${UNPACKDIR}/20-hybris-sphal.conf ${D}${sysconfdir}/systemd/system.conf.d/20-hybris-sphal.conf
+}
 # The Halium 9 build has an empty audio_device.xml, so the audio HAL knows no way to
 # switch the speaker, earpiece or microphone on. Ship the one from the stock firmware
 # (Flyme 6.3.4.1Q), in place of the empty one.
