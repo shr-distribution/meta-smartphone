@@ -8,6 +8,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # waydroid-capable device instead of relying on a defconfig happening to agree.
 require recipes-kernel/linux/waydroid-kernel.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -332,32 +337,18 @@ do_configure:append() {
   # setlocalversion appends only this.
   kernel_conf_variable_fixup LOCALVERSION "\"-g28f9290ae067\""
 
-  # The optional initramfs debug shell; see LUNEOS_ENABLE_ADB below. One
+  # The optional initramfs debug shell; see KERNEL_DEBUG_BOOT_TO_ADB at the top. One
   # do_configure:append for the whole recipe: bitbake would concatenate
   # several, but a single function keeps the order of these steps - and the
   # olddefconfig that resolves them - in one place.
-  if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+  if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
       halium_kernel_add_cmdline "enable_adb"
   fi
 
   oe_runmake olddefconfig
 }
 
-# Optional initramfs debug shell, off by default.
-#
-# The usual way in - an "enable_adb" boot image - does not work on a Pixel:
-# the bootloader drops command line arguments it does not recognise, so
-# nothing added to ANDROID_BOOTIMG_CMDLINE reaches /proc/cmdline, and init.sh
-# greps /proc/cmdline for enable_adb. The flag therefore has to be built into
-# the kernel. Same as sargo; see the note in halium-kernel.inc.
-#
-#   MACHINE=sunfish LUNEOS_ENABLE_ADB=1 bitbake linux-google-sunfish
-#
-# after adding LUNEOS_ENABLE_ADB to BB_ENV_PASSTHROUGH_ADDITIONS, or set it in
-# local.conf.
 LUNEOS_KERNEL_FRAGMENT ??= "1"
-
-LUNEOS_ENABLE_ADB ??= "0"
 
 # crypto/jitterentropy.c is compiled -O0 on purpose (crypto/Makefile:
 # "CFLAGS_jitterentropy.o = -O0"), so the compiler cannot optimise away the

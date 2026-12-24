@@ -7,6 +7,11 @@ require recipes-kernel/linux/waydroid-kernel.inc
 # signing key by default, or MODULE_SIG_KEY from local.conf; see the file.
 require recipes-kernel/linux/kernel-module-signing.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -77,20 +82,6 @@ ANDROID_BOOTIMG_CMDLINE = "console=ttyMSM0,115200n8 androidboot.console=ttyMSM0 
 
 inherit kernel_android pkgconfig
 
-# Optional initramfs debug shell, off by default.
-#
-# Built into the kernel command line rather than added to
-# ANDROID_BOOTIMG_CMDLINE. On a Pixel that is the only way that works, because
-# its bootloader drops arguments it does not recognise (see halium-kernel.inc);
-# nobody has established whether the 6T's ABL is that strict, and the built-in
-# route works either way.
-#
-#   MACHINE=fajita LUNEOS_ENABLE_ADB=1 bitbake linux-oneplus-fajita
-#
-# after adding LUNEOS_ENABLE_ADB to BB_ENV_PASSTHROUGH_ADDITIONS, or set it in
-# local.conf.
-LUNEOS_ENABLE_ADB ??= "0"
-
 # kernel.bbclass sets S = "${STAGING_KERNEL_DIR}", and do_symlink_kernsrc only
 # moves the unpacked tree there when the recipe points S somewhere else.
 S = "${UNPACKDIR}/${BP}"
@@ -160,7 +151,7 @@ do_configure:append() {
     kernel_conf_variable_fixup USB_F_ACC y
     kernel_conf_variable_fixup USB_CONFIGFS y
 
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 

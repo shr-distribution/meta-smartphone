@@ -4,6 +4,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # Binder nodes, veth, overlayfs and the rest of what Waydroid needs.
 require recipes-kernel/linux/waydroid-kernel.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -127,15 +132,8 @@ do_configure:append() {
     oe_runmake olddefconfig
 }
 
-# The initramfs debug shell (init.sh stops in its adbd shell when /proc/cmdline
-# has enable_adb). Built into CONFIG_CMDLINE rather than the boot image's
-# command line, as on sargo, bullhead and goyavewifi. For a `fastboot boot`
-# test image:
-#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
-#   MACHINE=suzu bitbake -R $CONF linux-sony-suzu
-LUNEOS_ENABLE_ADB ??= "0"
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 }

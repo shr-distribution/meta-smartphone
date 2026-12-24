@@ -8,6 +8,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # tree's table stops at finit_module, so the branch has its own version of that commit.
 require recipes-kernel/linux/halium-kernel-3.4.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -99,22 +104,8 @@ S = "${UNPACKDIR}/${BP}"
 # CONFIG_CMDLINE, the A3 in its boot image header (which its boot loader passes on).
 CMDLINE = "androidboot.hardware=sc8830 androidboot.selinux=permissive"
 
-# Optional initramfs debug shell, off by default. init.sh greps /proc/cmdline for enable_adb and then stops in
-# its adbd shell instead of continuing the boot. The flag is put into the kernel's own CONFIG_CMDLINE, which
-# CONFIG_CMDLINE_EXTEND appends to whatever the bootloader passes: Samsung's sboot builds its own command line
-# and it has not been measured here whether it keeps arguments of the boot image header (a Pixel bootloader
-# drops them, see linux-google-sargo). Build the debug image with:
-#
-#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
-#   MACHINE=goyavewifi bitbake -R $CONF linux-samsung-goyavewifi
-#
-# (-R rather than an environment variable: setup-env pins BB_ENV_PASSTHROUGH_ADDITIONS.) The image is
-# tmp/deploy/images/goyavewifi/zImage-goyavewifi.fastboot; rebuild without the switch afterwards to put the
-# normal one back. goyavewifi-staging/make-debug-boot.sh in the test kit does all of that.
-LUNEOS_ENABLE_ADB ??= "0"
-
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 }

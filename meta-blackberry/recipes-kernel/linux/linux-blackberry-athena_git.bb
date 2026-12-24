@@ -4,6 +4,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # Binder nodes, veth, overlayfs and the rest of what Waydroid needs.
 require recipes-kernel/linux/waydroid-kernel.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -97,16 +102,8 @@ do_configure:prepend() {
     cat ${S}/arch/arm64/configs/athena-perf_defconfig ${UNPACKDIR}/luneos.cfg > ${WORKDIR}/defconfig
 }
 
-# The initramfs debug shell (init.sh stops in its adbd shell when /proc/cmdline
-# has enable_adb). Built into CONFIG_CMDLINE, as on sargo and suzu, so a debug
-# image needs no boot header edit. For a `fastboot boot` test image:
-#   CONF=$(mktemp --suffix=.conf); echo 'LUNEOS_ENABLE_ADB = "1"' > $CONF
-#   MACHINE=athena bitbake -R $CONF linux-blackberry-athena
-# (meta-android's layer.conf turns INITRAMFS_DEBUG_SHELL on with it, which the
-# shell needs.) Without this the variable was silently ignored here.
-LUNEOS_ENABLE_ADB ??= "0"
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
     fi
 }

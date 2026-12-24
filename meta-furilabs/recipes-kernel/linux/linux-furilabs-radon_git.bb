@@ -4,6 +4,11 @@ require recipes-kernel/linux/halium-kernel.inc
 # Binder nodes, veth, overlayfs and the rest of what Waydroid needs.
 require recipes-kernel/linux/waydroid-kernel.inc
 
+# KERNEL_DEBUG_BOOT_TO_ADB = "1" in conf/local.conf builds a debug kernel:
+# enable_adb goes into CONFIG_CMDLINE and every boot stops in the initramfs
+# adbd shell. Off by default.
+KERNEL_DEBUG_BOOT_TO_ADB ??= "0"
+
 SECTION = "kernel"
 
 # Mark archs/machines that this kernel supports
@@ -342,33 +347,8 @@ do_configure:prepend() {
     cat ${S}/arch/arm64/configs/k6877v1_64_k419_defconfig ${UNPACKDIR}/luneos.cfg > ${WORKDIR}/defconfig
 }
 
-# Optional initramfs debug shell, off by default. With it, init.sh stops and
-# starts adbd inside the initramfs instead of continuing the boot, which is the
-# only way to read early boot state on a device with no exposed UART.
-#
-#   MACHINE=radon LUNEOS_ENABLE_ADB=1 bitbake linux-furilabs-radon
-#
-# (after adding LUNEOS_ENABLE_ADB to BB_ENV_PASSTHROUGH_ADDITIONS, or set it in
-# local.conf - staging/radon-staging/make-debug-boot.sh does it with a -R conf
-# fragment so neither is needed.)
-#
-# Built into CONFIG_CMDLINE rather than added to ANDROID_BOOTIMG_CMDLINE, which
-# would be one line and no recompile. The reason is that init.sh greps
-# /proc/cmdline, and whether this bootloader passes the boot image's command
-# line to the kernel at all is UNVERIFIED: MediaTek's own bootopt= is consumed
-# by lk itself, so FuriLabs using it proves nothing, and the MT6789 lk on mp01
-# is known to eat the first 20 characters of it. CONFIG_CMDLINE_EXTEND puts the
-# built-in string in front of whatever the bootloader supplies, and the
-# bootloader cannot filter that. Same conclusion as sargo and sunfish reached
-# for a different bootloader.
-#
-# LUNEOS_ENABLE_ADB is read inside do_configure, so bitbake's signature for
-# that task changes with it and the kernel rebuilds on its own - no
-# cleansstate, and the normal image stays in sstate for the way back.
-LUNEOS_ENABLE_ADB ??= "0"
-
 do_configure:append() {
-    if [ "${LUNEOS_ENABLE_ADB}" = "1" ]; then
+    if [ "${KERNEL_DEBUG_BOOT_TO_ADB}" = "1" ]; then
         halium_kernel_add_cmdline "enable_adb"
         oe_runmake olddefconfig
     fi
