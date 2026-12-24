@@ -65,6 +65,18 @@ waydroid_kernel_config() {
     # IP_NF_MANGLE and NETFILTER_ADVANCED, which every Android kernel has.
     waydroid_kernel_conf NETFILTER_XT_TARGET_CHECKSUM y
 
+    # NAT with the MASQUERADE target, for the container's way out: the same
+    # script adds
+    #   iptables -t nat -A POSTROUTING -s 192.168.240.0/24 ! -d ... -j MASQUERADE
+    # and hammerhead's and mako's 3.4 configs have no nat table at all. The
+    # symbol is NF_NAT before 3.7, NF_NAT_IPV4 from 3.7 (and in backports of
+    # it, as in the hammerhead tree) and IP_NF_NAT from 3.17; olddefconfig
+    # drops the names a tree does not know.
+    for _opt in NF_CONNTRACK NF_CONNTRACK_IPV4 NF_NAT NF_NAT_IPV4 IP_NF_NAT \
+                IP_NF_TARGET_MASQUERADE; do
+        waydroid_kernel_conf $_opt y
+    done
+
     # Overlays for /system and /vendor. Waydroid catches the mount failure and
     # disables the feature, so this degrades rather than breaks, but without it
     # nothing the user changes in the Android system image survives.
@@ -118,7 +130,11 @@ waydroid_kernel_config() {
     # inherit do_configure's working directory, so a bare oe_runmake here finds
     # whatever Makefile happens to be under cwd and fails with
     # "No rule to make target 'olddefconfig'".
-    oe_runmake -C ${S} O=${B} olddefconfig || oe_runmake -C ${S} O=${B} oldnoconfig
+    #
+    # oe_runmake_call first, not oe_runmake: oe_runmake ends in die, so on a
+    # tree without olddefconfig (3.4) the oldnoconfig fallback never ran; see
+    # halium-kernel.inc.
+    oe_runmake_call -C ${S} O=${B} olddefconfig || oe_runmake -C ${S} O=${B} oldnoconfig
 }
 
 do_configure[postfuncs] += "waydroid_kernel_config"

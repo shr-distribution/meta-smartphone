@@ -1,6 +1,7 @@
 require recipes-kernel/linux/linux.inc
 require recipes-kernel/linux/halium-kernel.inc
 require recipes-kernel/linux/halium-kernel-3.4.inc
+require recipes-kernel/linux/waydroid-kernel.inc
 
 SECTION = "kernel"
 
