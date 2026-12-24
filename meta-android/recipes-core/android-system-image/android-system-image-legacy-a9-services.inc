@@ -11,6 +11,7 @@
 # HALIUM_LEGACY_EXTRA_FILES (and the matching HALIUM_LEGACY_BINDERIZED_HALS entry):
 #
 #   HALIUM_LEGACY_A9_CAMERA   camera provider, for a device with a camera HAL (camera.<board>.so)
+#   HALIUM_LEGACY_A9_BT       Bluetooth service, for a device with a libbt-vendor.so
 #   HALIUM_LEGACY_A9_RIL      rild and the libril it links, for a device with a Qualcomm modem
 #   HALIUM_LEGACY_A9_OMX      the OMX service, for a device with vendor OMX codecs (libstagefrighthw.so);
 #                             hybris-resource-manager.rc is what lets the recorder create an encoder
@@ -27,6 +28,7 @@ SRC_URI += " \
     file://android.hardware.graphics.composer@2.1-service.rc \
     file://android.hardware.graphics.allocator@2.0-service.rc \
     file://crash-dump-noop.rc \
+    file://android.hardware.bluetooth@1.0-service.rc \
     file://android.hardware.camera.provider@2.4-service.rc \
     file://camera-provider-wait.sh \
     file://rild.rc \
@@ -53,6 +55,11 @@ HALIUM_LEGACY_A9_CAMERA = " \
     ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.camera.provider@2.4-service:/bin/hw/android.hardware.camera.provider@2.4-service:755 \
     camera-provider-wait.sh:/bin/camera-provider-wait.sh:755 \
     android.hardware.camera.provider@2.4-service.rc:/etc/init/android.hardware.camera.provider@2.4-service.rc:644 \
+"
+HALIUM_LEGACY_A9_BT = " \
+    ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.bluetooth@1.0-service:/bin/hw/android.hardware.bluetooth@1.0-service:755 \
+    ${HALIUM_LEGACY_A9_BIN}/lib/hw/android.hardware.bluetooth@1.0-impl.so:/lib/hw/android.hardware.bluetooth@1.0-impl.so:644 \
+    android.hardware.bluetooth@1.0-service.rc:/etc/init/android.hardware.bluetooth@1.0-service.rc:644 \
 "
 HALIUM_LEGACY_A9_RIL = " \
     ${HALIUM_LEGACY_A9_BIN}/bin/hw/rild:/bin/hw/rild:755 \

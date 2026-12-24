@@ -53,6 +53,7 @@ HALIUM_LEGACY_COPY_FILES ?= ""
 # Files the recipe supplies itself, as <file under ${UNPACKDIR}>:<path in /vendor>:<octal mode>. For what a
 # monolithic Halium 9 build never had to ship: HIDL service binaries built from the Android 9 tree and the
 # init scripts or wrapper scripts that start them. The path in /vendor starts with a slash, /bin/hw/foo.
+# A file the vendor already has there is left alone; add a fourth field, :replace, to put this one in its place.
 HALIUM_LEGACY_EXTRA_FILES ?= ""
 
 # Files under ${UNPACKDIR} whose rules are appended to the vendor's ueventd.rc (the one made from the
@@ -90,7 +91,7 @@ HALIUM_LEGACY_GSI_PRUNE ?= ""
 
 # Revision of lib/halium/legacy_vendor.py. Bitbake does not track imported
 # modules, so a change there would reuse the old task output; bump this with it.
-HALIUM_LEGACY_REV ?= "34"
+HALIUM_LEGACY_REV ?= "35"
 
 # Shims for the Android 9/11 framework copies a legacy vendor brings along.
 #
@@ -146,7 +147,7 @@ python do_halium_legacy_vendor() {
         extra_libs=d.getVar("HALIUM_LEGACY_EXTRA_LIBS").split(),
         binderized_hals=d.getVar("HALIUM_LEGACY_BINDERIZED_HALS").split(),
         copy_files=[tuple(x.split(":", 1)) for x in d.getVar("HALIUM_LEGACY_COPY_FILES").split()],
-        extra_files=[(os.path.join(unpack, f[0]), f[1], int(f[2], 8))
+        extra_files=[(os.path.join(unpack, f[0]), f[1], int(f[2], 8), f[3:] == ["replace"])
                      for f in (x.split(":") for x in d.getVar("HALIUM_LEGACY_EXTRA_FILES").split())],
         gsi_files=d.getVar("HALIUM_LEGACY_GSI_FILES").split(),
         system_prop_prefixes=d.getVar("HALIUM_LEGACY_SYSTEM_PROP_PREFIXES").split(),

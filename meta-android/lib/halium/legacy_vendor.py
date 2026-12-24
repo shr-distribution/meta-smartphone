@@ -470,6 +470,11 @@ class Plan:
         self.paths.add(path)
         self.entries.append((path, mode, uid, gid, kind, payload))
 
+    def remove(self, path):
+        """Forget a file or link, so that add() can put another one there."""
+        self.entries = [e for e in self.entries if e[0] != path]
+        self.paths.discard(path)
+
     def add_parents(self, path):
         parts = path.strip("/").split("/")[:-1]
         for i in range(1, len(parts) + 1):
@@ -644,12 +649,20 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             % (len(linked_fw), " ".join(linked_fw)))
 
     # 2c. Files the caller supplies from outside the old image, as
-    #     [(host_path, path_in_vendor, mode)]. This is for what a monolithic Halium 9
+    #     [(host_path, path_in_vendor, mode, replace)]. This is for what a monolithic Halium 9
     #     build never had to ship: the HIDL service wrappers (composer, allocator)
     #     for the passthrough -impl libraries the vendor does carry.
-    for src, dest, mode in extra_files:
+    #     A file the vendor already has at that path stays, unless replace is set.
+    for src, dest, mode, replace in extra_files:
         if not os.path.isfile(src):
             raise RuntimeError("extra file %s does not exist" % src)
+        if dest in plan.paths:
+            if not replace:
+                log("extra: the vendor has its own /vendor%s, leaving it" % dest)
+                continue
+            if any(e[0] == dest and e[4] == "dir" for e in plan.entries):
+                raise RuntimeError("extra file %s: /vendor%s is a directory" % (src, dest))
+            plan.remove(dest)
         plan.add_parents(dest)
         plan.add(dest, _S_IFREG | mode, 0, SHELL_GID if dest.startswith("/bin/") else 0, "file", src)
         log("extra: %s -> /vendor%s" % (os.path.basename(src), dest))
