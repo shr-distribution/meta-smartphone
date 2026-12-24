@@ -721,6 +721,14 @@ cat "$fstab" | while read -r src dst fstype flags _rest; do
         /mnt/*) target="$dst" ;;
         *)      target="$ANDROID_ROOT$dst" ;;
     esac
+    # A pre-Treble MediaTek vendor mounts its factory data at the root of the
+    # filesystem, where the read-only GSI has no directory for it. /mnt/vendor is
+    # where later ones keep it, and the container shares that with the host.
+    if [ ! -d "$target" ]; then
+        case "$dst" in
+            /nvdata|/nvcfg|/protect_f|/protect_s) target="/mnt/vendor$dst" ;;
+        esac
+    fi
     mountpoint -q "$target" 2>/dev/null && continue
     if [ ! -d "$target" ] && ! mkdir -p "$target" 2>/dev/null; then
         log "skipping $dst: cannot create $target (read-only GSI and no such directory)"
@@ -731,6 +739,19 @@ cat "$fstab" | while read -r src dst fstype flags _rest; do
         || log "WARNING: failed to mount $path at $target"
 done
 done
+
+# The audio HAL, libnvram and the kernel's Wi-Fi driver all read the factory
+# calibration through /data/nvram, which the vendor's init links to /nvdata. Where
+# that does not exist, point the link at the real place. Init leaves a link that is
+# already there alone. Without it the audio HAL does not open and Wi-Fi has no
+# address of its own.
+if mountpoint -q /mnt/vendor/nvdata 2>/dev/null && [ -d "$ANDROID_ROOT/data" ] &&
+        [ ! -e "$ANDROID_ROOT/nvdata" ] &&
+        { [ -L "$ANDROID_ROOT/data/nvram" ] || [ ! -e "$ANDROID_ROOT/data/nvram" ]; } &&
+        [ "$(readlink "$ANDROID_ROOT/data/nvram" 2>/dev/null)" != /mnt/vendor/nvdata ]; then
+    ln -sfn /mnt/vendor/nvdata "$ANDROID_ROOT/data/nvram" &&
+        log "linked /data/nvram to /mnt/vendor/nvdata"
+fi
 
 # Mount the APEX modules recorded by the last mount-apexes.py run, if that run
 # was for the same request and every module file is still the same size and
