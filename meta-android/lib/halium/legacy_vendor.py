@@ -491,6 +491,9 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
     shim_targets are libraries that get the generic shim (libhalium_legacy_shim.so, from shim_lib) as a
     dependency, when the vendor image has them: the framework copies a legacy vendor brings along want
     symbols of the full libbinder and libmedia that the VNDK snapshot leaves out.
+
+    A vendor with both /lib and /lib64 has a library twice; only the one of the shim's own ELF class gets
+    the dependency, the other could not load it.
     """
     if not shim_targets and not ld_shims:
         return
@@ -503,10 +506,10 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
         if e[4] == "file" and isinstance(e[5], str) and e[0].endswith(".so"):
             by_name.setdefault(os.path.basename(e[0]), []).append(e)
 
-    def add_needed(name, soname):
+    def add_needed(name, soname, libdir):
         done = False
         for e in by_name.get(name, []):
-            if soname not in needed(e[5]):
+            if elf_libdir(e[5]) == libdir and soname not in needed(e[5]):
                 subprocess.run([patchelf, "--add-needed", soname, e[5]], check=True)
                 done = True
         return done
@@ -522,7 +525,7 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
         plan.add_parents("/lib/" + name)
         plan.add("/lib/" + name, _S_IFREG | 0o644, 0, 0, "file", host)
         for t in present:
-            if add_needed(t, name):
+            if add_needed(t, name, elf_libdir(host)):
                 log("shim: %s now needs %s" % (t, name))
     for pair in ld_shims:
         target, _, shim = pair.partition("|")
@@ -530,14 +533,14 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
             log("ld shim: %s is not in the vendor image, skipping %s" % (target, pair))
         elif shim not in by_name:
             raise RuntimeError("ld shim %s: %s is not in the vendor image" % (pair, shim))
-        elif add_needed(target, shim):
+        elif add_needed(target, shim, elf_libdir(by_name[shim][0][5])):
             log("shim: %s now needs %s" % (target, shim))
 
 
 def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
           skip_services=(), extra_libs=(), extra_files=(), vndk_names=None,
           binderized_hals=(), copy_files=(), gsi_files=(), gsi_links=(), gsi_dirs=(), gsi_autodetect=True, system_prop_prefixes=(),
-          shim_lib=None, shim_targets=(), ld_shims=(), skip_commands=(), ueventd_extra=(),
+          shim_lib=None, shim_targets=(), ld_shims=(), skip_commands=(), ueventd_extra=(), drop_files=(),
           byte_patches=(), slack_mb=24, workdir=None, log=print):
     """Write out_vendor, and return (plan, gsi_patches) for the caller to apply."""
     own = workdir is None
@@ -653,6 +656,12 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
     #     build never had to ship: the HIDL service wrappers (composer, allocator)
     #     for the passthrough -impl libraries the vendor does carry.
     #     A file the vendor already has at that path stays, unless replace is set.
+    for path in drop_files:
+        if path not in plan.paths:
+            log("drop: the vendor has no %s" % path)
+            continue
+        plan.remove(path)
+        log("drop: /vendor%s left out" % path)
     for src, dest, mode, replace in extra_files:
         if not os.path.isfile(src):
             raise RuntimeError("extra file %s does not exist" % src)

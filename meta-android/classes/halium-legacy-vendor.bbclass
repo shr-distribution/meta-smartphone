@@ -91,7 +91,7 @@ HALIUM_LEGACY_GSI_PRUNE ?= ""
 
 # Revision of lib/halium/legacy_vendor.py. Bitbake does not track imported
 # modules, so a change there would reuse the old task output; bump this with it.
-HALIUM_LEGACY_REV ?= "35"
+HALIUM_LEGACY_REV ?= "36"
 
 # Shims for the Android 9/11 framework copies a legacy vendor brings along.
 #
@@ -107,6 +107,10 @@ HALIUM_LEGACY_SHIM_TARGETS ?= ""
 HALIUM_LEGACY_LD_SHIMS ?= ""
 HALIUM_LEGACY_SHIM_LIB ?= "${STAGING_LIBDIR}/halium-legacy/libhalium_legacy_shim.so"
 DEPENDS += "${@'halium-legacy-shim patchelf-native' if (d.getVar('HALIUM_LEGACY_SHIM_TARGETS') or d.getVar('HALIUM_LEGACY_LD_SHIMS')) else ''}"
+
+# Files of the old vendor to leave out, as paths in /vendor: a 64-bit library the old tree has in /lib, or a
+# copy of a library that hides the one of the old /system/lib or the VNDK the rest was built against.
+HALIUM_LEGACY_DROP_FILES ?= ""
 
 # Byte patches of vendor files, as "<path in /vendor>:<hex file offset>:<old hex>:<new hex>". For a fix
 # to a vendor blob that is only a few bytes, so the blob itself stays out of the layer; the old bytes
@@ -156,6 +160,7 @@ python do_halium_legacy_vendor() {
         shim_lib=d.getVar("HALIUM_LEGACY_SHIM_LIB"),
         shim_targets=d.getVar("HALIUM_LEGACY_SHIM_TARGETS").split(),
         ld_shims=d.getVar("HALIUM_LEGACY_LD_SHIMS").split(),
+        drop_files=d.getVar("HALIUM_LEGACY_DROP_FILES").split(),
         gsi_autodetect=d.getVar("HALIUM_LEGACY_GSI_AUTODETECT") != "0",
         skip_commands=d.getVar("HALIUM_LEGACY_SKIP_COMMANDS").split(),
         ueventd_extra=[os.path.join(unpack, f) for f in d.getVar("HALIUM_LEGACY_UEVENTD_EXTRA").split()],
