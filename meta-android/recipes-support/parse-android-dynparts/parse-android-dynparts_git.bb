@@ -18,10 +18,6 @@ SRC_URI = "git://github.com/droidian/parse-android-dynparts.git;branch=droidian;
 "
 
 PV = "0.1+git${SRCPV}"
-# r1: 0003 (--slot) came in without a bump, so a device kept the build that
-# rejects --slot while android-system's mount-android.sh, which passes it,
-# was upgraded: no dynamic partitions were mapped, no vendor was mounted and
-# the container's init exited (mindphone, 13 Dec 2026).
 PR = "r1"
 SRCREV = "b776ff276f20b91c8df4e2c84cf314ba7b7a3fb5"
 
