@@ -69,8 +69,16 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/android-system-image-m6t-halium-gsi:"
 SRC_URI += " \
     file://m6t-vintf-manifest.xml \
     file://m6t-gfx-props.rc \
+    file://m6t-bt-props.rc \
+    file://audio_device.xml \
 "
+# The Halium 9 build has an empty audio_device.xml, so the audio HAL knows no way to
+# switch the speaker, earpiece or microphone on. Ship the one from the stock firmware
+# (Flyme 6.3.4.1Q), in place of the empty one.
 HALIUM_LEGACY_EXTRA_FILES += " \
+    ${HALIUM_LEGACY_A9_BT} \
+    m6t-bt-props.rc:/etc/init/m6t-bt-props.rc:644 \
+    audio_device.xml:/etc/audio_device.xml:644:replace \
     m6t-vintf-manifest.xml:/etc/vintf/manifest.xml:644 \
     m6t-gfx-props.rc:/etc/init/m6t-gfx-props.rc:644 \
 "
