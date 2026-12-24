@@ -262,6 +262,25 @@ do_install() {
     ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
         ${D}${nonarch_base_libdir}/modules/cfg80211.ko
 
+    # Our TrustKernel TEE driver, rebuilt with CONFIG_TRUSTKERNEL_TEE_RPMB_SUPPORT
+    # (files/luneos.cfg). It is in the stock vendor_boot ramdisk's modules.load
+    # (tkcore_drv.ko, line 151), so the config change only reaches the device if
+    # our build replaces the vendor's - the kernel config alone is inert, because
+    # the device loads the vendor's binary. The vendor shipped this module with
+    # RPMB support compiled out: its handle_rpmb_cmd is the stub that answers the
+    # secure OS's RPMB requests with TEEC_ERROR_NOT_IMPLEMENTED (0xFFFF0009),
+    # which is why TrustKernel key attestation cannot read the keybox
+    # (tee_rpmb_init fails 0xFFFF0009, then every PersistentObject is
+    # ITEM_NOT_FOUND 0xFFFF0008). Ours forwards the request through teed to the
+    # real UFS RPMB. Its interface is the stock one - all 65 imported symbol CRCs
+    # and the vermagic match the vendor's tkcore_drv.ko (kmi-crc-check.py: 0 would
+    # fail to load, same 65 imports with and without the fix), and tkcore.ko,
+    # which exports tee_supp_cmd to it, stays the vendor's.
+    install -m 0644 ${B}/drivers/tee/tkcore/armtz/tkcore_drv.ko \
+        ${D}${nonarch_base_libdir}/modules/tkcore_drv.ko
+    ${GKI_CLANG_BINDIR}/llvm-strip --strip-debug \
+        ${D}${nonarch_base_libdir}/modules/tkcore_drv.ko
+
     # The Mali driver, patched (0004) so that a GPU context can be created from
     # inside a pid namespace - without it Android in Waydroid never boots. It
     # is a vendor_dlkm module, not a vendor_boot one, so the initramfs
@@ -291,7 +310,7 @@ do_install() {
 # (ANDROID_EXTRA_INITRAMFS_IMAGE_INSTALL), the override into the rootfs
 # (MACHINE_EXTRA_RRECOMMENDS), both set in q25.conf.
 PACKAGES =+ "${PN}-vendor-dlkm-override"
-FILES:${PN} = "${nonarch_base_libdir}/modules/bbqX0kbd.ko ${nonarch_base_libdir}/modules/cfg80211.ko"
+FILES:${PN} = "${nonarch_base_libdir}/modules/bbqX0kbd.ko ${nonarch_base_libdir}/modules/cfg80211.ko ${nonarch_base_libdir}/modules/tkcore_drv.ko"
 FILES:${PN}-vendor-dlkm-override = "${nonarch_base_libdir}/modules/vendor_dlkm-override"
 
 # We strip it ourselves, above; OE's strip and debug-split cannot.
