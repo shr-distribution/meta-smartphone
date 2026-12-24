@@ -26,8 +26,8 @@ HALIUM_LEGACY_VNDK ?= "28"
 # container's init must not write the shared USB gadget the host's adbd owns.
 HALIUM_LEGACY_INIT_FILES ?= ""
 
-# Services to drop from those scripts: nothing in a container wants the charger
-# or a bugreport.
+# Services to drop from those scripts and from the vendor's own /vendor/etc/init/*.rc: nothing in a
+# container wants the charger or a bugreport.
 HALIUM_LEGACY_SKIP_SERVICES ?= "charger bugreport"
 
 # Commands of the device init scripts to drop, as regular expressions (no spaces: use \\s) matched against
@@ -91,7 +91,7 @@ HALIUM_LEGACY_GSI_PRUNE ?= ""
 
 # Revision of lib/halium/legacy_vendor.py. Bitbake does not track imported
 # modules, so a change there would reuse the old task output; bump this with it.
-HALIUM_LEGACY_REV ?= "36"
+HALIUM_LEGACY_REV ?= "38"
 
 # Shims for the Android 9/11 framework copies a legacy vendor brings along.
 #
@@ -103,7 +103,8 @@ HALIUM_LEGACY_REV ?= "36"
 HALIUM_LEGACY_SHIM_TARGETS ?= ""
 # HALIUM_LEGACY_LD_SHIMS: "<library>|<shim library>" pairs, what LineageOS calls TARGET_LD_SHIM_LIBS.
 # Its linker loads the shim with the library; the Android 16 one does not, so the shim becomes a
-# dependency of the library itself.
+# dependency of the library itself. The first name may also be a program of /vendor/bin, and the second
+# liblog.so of the platform, for an old daemon that uses it without naming it as a dependency.
 HALIUM_LEGACY_LD_SHIMS ?= ""
 HALIUM_LEGACY_SHIM_LIB ?= "${STAGING_LIBDIR}/halium-legacy/libhalium_legacy_shim.so"
 DEPENDS += "${@'halium-legacy-shim patchelf-native' if (d.getVar('HALIUM_LEGACY_SHIM_TARGETS') or d.getVar('HALIUM_LEGACY_LD_SHIMS')) else ''}"

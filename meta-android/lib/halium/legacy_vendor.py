@@ -409,6 +409,23 @@ def adapt_vintf(text, hals):
     return text, changed
 
 
+def drop_services(text, skip):
+    """Take the service sections named in skip out of an init script.
+
+    Returns (new_text, [names dropped]). The text comes back untouched when nothing matches.
+    """
+    dropped = []
+    out = []
+    for kind, name, lines in _stanzas(text):
+        if kind == "service" and name in skip:
+            dropped.append(name)
+        else:
+            out.extend(lines)
+    if not dropped:
+        return text, dropped
+    return "\n".join(out) + "\n", dropped
+
+
 def adapt_init_script(text, old, gsi, skip, shipped, log, skip_commands=()):
     """Rewrite one device init script for life under /vendor.
 
@@ -481,12 +498,18 @@ class Plan:
             self.add("/" + "/".join(parts[:i]), _S_IFDIR | 0o755, 0, SHELL_GID, "dir")
 
 
+# Libraries of the platform that vendor processes may link (LLNDK), so they need no copy in the vendor image.
+PLATFORM_SHIMS = ("liblog.so",)
+
+
 def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
     """Add dependencies to libraries of the vendor image, on the staged host copies.
 
     ld_shims are "<library>|<shim library>" pairs, what LineageOS calls TARGET_LD_SHIM_LIBS: its own
     linker loads the shim next to the library, the Android 16 linker does not, so the shim becomes a
-    DT_NEEDED entry of the library. Both are file names in the vendor image's /lib.
+    DT_NEEDED entry of the library. Both are file names in the vendor image's /lib. The first may also be a
+    program of /bin, and the second one of PLATFORM_SHIMS, a library every process can link: an old daemon
+    that uses liblog without naming it as a dependency only ever started because Android 9 had loaded it.
 
     shim_targets are libraries that get the generic shim (libhalium_legacy_shim.so, from shim_lib) as a
     dependency, when the vendor image has them: the framework copies a legacy vendor brings along want
@@ -503,13 +526,13 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
                            "add patchelf-native to DEPENDS")
     by_name = {}
     for e in plan.entries:
-        if e[4] == "file" and isinstance(e[5], str) and e[0].endswith(".so"):
+        if e[4] == "file" and isinstance(e[5], str) and (e[0].endswith(".so") or e[0].startswith("/bin/")):
             by_name.setdefault(os.path.basename(e[0]), []).append(e)
 
     def add_needed(name, soname, libdir):
         done = False
         for e in by_name.get(name, []):
-            if elf_libdir(e[5]) == libdir and soname not in needed(e[5]):
+            if (libdir is None or elf_libdir(e[5]) == libdir) and soname not in needed(e[5]):
                 subprocess.run([patchelf, "--add-needed", soname, e[5]], check=True)
                 done = True
         return done
@@ -531,6 +554,9 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
         target, _, shim = pair.partition("|")
         if target not in by_name:
             log("ld shim: %s is not in the vendor image, skipping %s" % (target, pair))
+        elif shim not in by_name and shim in PLATFORM_SHIMS:
+            if add_needed(target, shim, None):
+                log("shim: %s now needs %s" % (target, shim))
         elif shim not in by_name:
             raise RuntimeError("ld shim %s: %s is not in the vendor image" % (pair, shim))
         elif add_needed(target, shim, elf_libdir(by_name[shim][0][5])):
@@ -766,6 +792,17 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             log("fstab: /%s -> /vendor/etc/%s" % (name, name))
 
     old.dump_many(pull)
+    # The services to skip can also be in the vendor's own scripts, /vendor/etc/init/*.rc, which init reads
+    # by itself. Files the caller supplied (extra_files) are left as they are.
+    for entry in plan.entries:
+        if entry[4] == "file" and re.match(r"^/etc/init/[^/]+\.rc$", entry[0]) and \
+                entry[5].startswith(os.path.join(stage, "vendor") + os.sep):
+            with open(entry[5], encoding="utf-8", errors="surrogateescape") as f:
+                text, dropped = drop_services(f.read(), skip)
+            if dropped:
+                with open(entry[5], "w", encoding="utf-8", errors="surrogateescape") as f:
+                    f.write(text)
+                log("dropped from /vendor%s: %s" % (entry[0], " ".join(dropped)))
     # The EGL libraries moved in 2a open each other and their helpers by absolute path:
     # libEGL_adreno200.so dlopen()s "/system/lib/egl/eglsubAndroid.so", libGLESv2_adreno200.so
     # "/system/lib/libsc-a2xx.so", and so on. In the GSI those paths do not exist; the driver then
