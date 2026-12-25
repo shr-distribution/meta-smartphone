@@ -223,6 +223,23 @@ HALIUM_LEGACY_BYTE_PATCHES = " \
 HALIUM_LEGACY_BYTE_PATCHES += " \
     /lib/libcam.halsensor.so:2f514:5a20a0a9a0902846:40f20e13a0a90b60 \
 "
+# libbwc.so, which the Mali driver needs in the end, names libnetutils.so as a dependency and uses nothing of it. Waydroid
+# runs Android 17 on that driver, and its image has no libnetutils for the vendor's libraries. (liblog.so it has already.)
+HALIUM_LEGACY_LD_SHIMS += "libbwc.so|liblog.so|libnetutils.so"
+
+# The Mali driver allocates its damage regions with the 20 bytes of Android 7's Region and reads the fields. In the
+# Android 17 of Waydroid a Region is bigger and begins differently, so the driver gets the one of libmali_compat.so:
+# "Region" becomes "Regio7" in the names of the seven functions it imports. The offsets are those of the file as
+# HALIUM_LEGACY_LD_SHIMS leaves it.
+HALIUM_LEGACY_BYTE_PATCHES += " \
+    /lib/egl/libGLES_mali.so:17ab8b9:526567696f6e:526567696f37 \
+    /lib/egl/libGLES_mali.so:17ab8d5:526567696f6e:526567696f37 \
+    /lib/egl/libGLES_mali.so:17ab932:526567696f6e:526567696f37 \
+    /lib/egl/libGLES_mali.so:17abb0d:526567696f6e:526567696f37 \
+    /lib/egl/libGLES_mali.so:17abb27:526567696f6e:526567696f37 \
+    /lib/egl/libGLES_mali.so:17abb8e:526567696f6e:526567696f37 \
+    /lib/egl/libGLES_mali.so:17abbbb:526567696f6e:526567696f37 \
+"
 
 do_install:append() {
     install -d ${D}${sysconfdir}/systemd/system.conf.d

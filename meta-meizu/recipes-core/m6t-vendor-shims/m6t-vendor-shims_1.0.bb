@@ -12,6 +12,7 @@ SRC_URI = " \
     file://mtk_hwc_shim.c \
     file://mtk_compat.c \
     file://gui7_compat.c \
+    file://region7_compat.c \
     file://permcache_shim.c \
     file://ril_net_shim.c \
     file://gps_shim.c \
@@ -32,7 +33,7 @@ build_shim() {
 
 do_compile() {
     build_shim libmtk_hwc_shim.so ${UNPACKDIR}/mtk_hwc_shim.c ${UNPACKDIR}/mtk_compat.c ${UNPACKDIR}/gui7_compat.c
-    build_shim libmali_compat.so ${UNPACKDIR}/mtk_compat.c
+    build_shim libmali_compat.so ${UNPACKDIR}/mtk_compat.c ${UNPACKDIR}/region7_compat.c
     build_shim libpermcache_shim.so ${UNPACKDIR}/permcache_shim.c
     build_shim libm6t_ril_shim.so ${UNPACKDIR}/ril_net_shim.c
     build_shim libm6t_gps_shim.so ${UNPACKDIR}/gps_shim.c
