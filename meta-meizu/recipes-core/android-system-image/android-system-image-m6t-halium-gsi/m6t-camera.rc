@@ -1,0 +1,18 @@
+# The camera provider, around the vendor's camera.mt6750.so.
+#
+# Not the rc of halium-legacy-a9-services: that one waits for a Qualcomm camera daemon.
+on early-init
+    setprop ro.hardware.camera mt6750
+    # Report the cameras as HAL3 devices. MediaTek's own default for these sensors is HAL1, which Flyme used and
+    # Android 16 no longer supports.
+    setprop debug.camera.force_device 3
+
+service vendor.camera-provider-2-4 /vendor/bin/hw/android.hardware.camera.provider@2.4-service
+    # libpermissioncache_shim.so: see permissioncache_shim.c, the HAL links libmedia
+    setenv LD_PRELOAD /vendor/lib/libpermissioncache_shim.so
+    interface android.hardware.camera.provider@2.4::ICameraProvider legacy/0
+    class hal
+    user cameraserver
+    group audio camera input drmrpc system media
+    ioprio rt 4
+    capabilities SYS_NICE

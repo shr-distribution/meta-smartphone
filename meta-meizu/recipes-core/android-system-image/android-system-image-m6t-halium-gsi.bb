@@ -75,6 +75,8 @@ SRC_URI += " \
     file://m6t-composer.rc \
     file://m6t-modem.rc \
     file://m6t-gps.rc \
+    file://m6t-camera.rc \
+    file://media_profiles.xml \
     file://20-hybris-sphal.conf \
 "
 
@@ -152,15 +154,74 @@ HALIUM_LEGACY_SKIP_SERVICES += " \
 HALIUM_LEGACY_SKIP_SERVICES += " \
     akmd8963 akmd8975 ami304d bmm050d geomagneticd mc6420d msensord orientationd s62xd \
 "
-# Programs that exit at once, for want of libraries or services of the Flyme framework. The camera provider
-# is among them: there is no working camera driver yet.
+# Programs that exit at once, for want of libraries or services of the Flyme framework.
 HALIUM_LEGACY_SKIP_SERVICES += " \
     MtkCodecService NvRAMAgent ThermalIndicator agpsd epdg_wod ged_srv mobile_log_d slpd thermal \
-    thermalloadalgod vendor.camera-provider-2-4 vtservice \
+    thermalloadalgod vtservice \
 "
 # Loggers for MediaTek's desktop tools, the IMS stack, and the boot logo writer:
 HALIUM_LEGACY_SKIP_SERVICES += " \
     bootlogoupdater emdlogger1 emdlogger2 emdlogger3 emdlogger5 mal-daemon mdlogger netdiag \
+"
+
+# The camera HAL (camera.mt6750.so, of Android 7). Its libraries want things that only Flyme or Android 7 has;
+# see camera_shim.c of m6t-vendor-shims.
+HALIUM_LEGACY_EXTRA_FILES += " \
+    ${HALIUM_LEGACY_A9_CAMERA_IMPL} \
+    ${HALIUM_LEGACY_A9_BIN}/bin/hw/android.hardware.camera.provider@2.4-service:/bin/hw/android.hardware.camera.provider@2.4-service:755:replace \
+    m6t-camera.rc:/etc/init/android.hardware.camera.provider@2.4-service.rc:644:replace \
+    ${M6T_SHIMS}/libm6t_camera_shim.so:/lib/libm6t_camera_shim.so:644 \
+    media_profiles.xml:/etc/media_profiles.xml:644:replace \
+    media_profiles.xml:/etc/media_profiles_V1_0.xml:644:replace \
+"
+HALIUM_LEGACY_LD_SHIMS += " \
+    libcam.utils.sensorlistener.so|libm6t_camera_shim.so \
+    libcam_utils.so|libm6t_camera_shim.so \
+    libcam_utils.so|libutilscallstack.so \
+    libmtk_mmutils.so|libm6t_camera_shim.so \
+    libeffecthal.base.so|libm6t_camera_shim.so \
+    libvfb_render.so|libm6t_camera_shim.so \
+    camera.mt6750.so|libm6t_camera_shim.so|libmeizucamera.so \
+    libcam.camnode.so|libm6t_camera_shim.so|libcamera_bokehutils.so \
+    libcam.client.so|libm6t_camera_shim.so|libcamera_bokehutils.so \
+    libcam.paramsmgr.so|libm6t_camera_shim.so|libcamera_bokehutils.so \
+    libcam.camadapter.so|libm6t_camera_shim.so|libskia.so|libarcsoft_high_dynamic_range.so|libarcsoft_beautyshot.so \
+    libcam.common.meizu.so|libm6t_camera_shim.so|libandroid_runtime.so|libjnigraphics.so|libandroid.so \
+    libphoto_timestamp.so|libm6t_camera_shim.so|libjnigraphics.so|libandroid.so \
+    libmpbase.so|libm6t_camera_shim.so|libandroid.so \
+"
+
+# The vendor's libraries allocate the 136 bytes that a GraphicBuffer of Android 7 took and have libui construct
+# one there. Android 9's takes 144. Each of these is the "mov r0, #136" before such an operator new.
+HALIUM_LEGACY_BYTE_PATCHES = " \
+    /lib/libMtkOmxVenc.so:1159a:4ff08800:4ff09000 \
+    /lib/libMtkOmxVenc.so:141aa:8820:9020 \
+    /lib/libcam.camnode.so:42336:8820:9020 \
+    /lib/libcam.camnode.so:451a8:8820:9020 \
+    /lib/libcam.client.so:1d516:8820:9020 \
+    /lib/libcam.common.meizu.so:11bae:8820:9020 \
+    /lib/libcam.common.meizu.so:11c14:8820:9020 \
+    /lib/libcam.common.meizu.so:11c7c:8820:9020 \
+    /lib/libcam.common.meizu.so:11dd4:8820:9020 \
+    /lib/libcam.common.meizu.so:11f58:8820:9020 \
+    /lib/libcam.common.meizu.so:11fbc:8820:9020 \
+    /lib/libcam.common.meizu.so:12016:8820:9020 \
+    /lib/libcam.common.meizu.so:120da:8820:9020 \
+    /lib/libcam_utils.so:11cac:8820:9020 \
+    /lib/libcam_utils.so:120de:8820:9020 \
+    /lib/libeffecthal.base.so:1516e:8820:9020 \
+    /lib/libeffecthal.base.so:158f8:8820:9020 \
+    /lib/libgui_ext.so:b76a:8820:9020 \
+    /lib/libmtk_mmutils.so:1b5a:8820:9020 \
+    /lib/libui_ext.so:51cc:8820:9020 \
+    /lib/libui_ext.so:5298:8820:9020 \
+"
+# The camera HAL says that the front camera (S5K4H7) is mounted at 90 degrees, which turns its picture upside
+# down; the interface of the older Android versions says 270, and that is right. "movs r0, #90; add r1, sp, #640;
+# str r0, [sp, #640]; mov r0, r5" becomes "movw r3, #270; add r1, sp, #640; str r3, [r1]": r0 already is the
+# object, which the constructor called before this returns.
+HALIUM_LEGACY_BYTE_PATCHES += " \
+    /lib/libcam.halsensor.so:2f514:5a20a0a9a0902846:40f20e13a0a90b60 \
 "
 
 do_install:append() {
