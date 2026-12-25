@@ -498,8 +498,41 @@ class Plan:
             self.add("/" + "/".join(parts[:i]), _S_IFDIR | 0o755, 0, SHELL_GID, "dir")
 
 
-# Libraries of the platform that vendor processes may link (LLNDK), so they need no copy in the vendor image.
-PLATFORM_SHIMS = ("liblog.so",)
+def rename_libraries(plan, pairs, log=print):
+    """Give libraries in /lib and /lib64 of the plan another file name.
+
+    Returns [(host path, new soname)] for set_soname(), once the files are there.
+    """
+    todo = []
+    for old_name, new_name in pairs:
+        found = False
+        for libdir in ("/lib/", "/lib64/"):
+            for i, entry in enumerate(plan.entries):
+                if entry[0] != libdir + old_name or entry[4] != "file":
+                    continue
+                if libdir + new_name in plan.paths:
+                    raise RuntimeError("rename: the vendor already has %s%s" % (libdir, new_name))
+                plan.paths.discard(entry[0])
+                plan.entries[i] = (libdir + new_name,) + tuple(entry[1:])
+                plan.paths.add(libdir + new_name)
+                todo.append((entry[5], new_name))
+                found = True
+                log("rename: /vendor%s%s is now %s" % (libdir, old_name, new_name))
+        if not found:
+            raise RuntimeError("rename: the vendor has no %s" % old_name)
+    return todo
+
+
+def set_soname(path, soname):
+    patchelf = shutil.which("patchelf")
+    if not patchelf:
+        raise RuntimeError("renaming a library needs patchelf; add patchelf-native to DEPENDS")
+    subprocess.run([patchelf, "--set-soname", soname, path], check=True)
+
+
+# Libraries of the platform that vendor processes may link (LLNDK, or the VNDK snapshot of the GSI), so they
+# need no copy in the vendor image.
+PLATFORM_SHIMS = ("liblog.so", "libutilscallstack.so")
 
 
 def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
@@ -510,6 +543,8 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
     DT_NEEDED entry of the library. Both are file names in the vendor image's /lib. The first may also be a
     program of /bin, and the second one of PLATFORM_SHIMS, a library every process can link: an old daemon
     that uses liblog without naming it as a dependency only ever started because Android 9 had loaded it.
+    With more fields, "<library>|<shim library>|<old library>...", the shim takes the place of dependencies
+    that nothing provides, and has what the library uses of them.
 
     shim_targets are libraries that get the generic shim (libhalium_legacy_shim.so, from shim_lib) as a
     dependency, when the vendor image has them: the framework copies a legacy vendor brings along want
@@ -537,6 +572,18 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
                 done = True
         return done
 
+    def remove_needed(name, soname, libdir):
+        done = False
+        for e in by_name.get(name, []):
+            if (libdir is None or elf_libdir(e[5]) == libdir) and soname in needed(e[5]):
+                subprocess.run([patchelf, "--remove-needed", soname, e[5]], check=True)
+                done = True
+        if done and not any(soname in needed(e[5]) for e in by_name[name]):
+            plan.unresolved.get(soname, set()).discard(name)
+            if not plan.unresolved.get(soname, True):
+                del plan.unresolved[soname]
+        return done
+
     present = [t for t in shim_targets if t in by_name]
     if present:
         if not shim_lib or not os.path.isfile(shim_lib):
@@ -551,10 +598,15 @@ def _apply_shims(plan, stage, shim_lib, shim_targets, ld_shims, log):
             if add_needed(t, name, elf_libdir(host)):
                 log("shim: %s now needs %s" % (t, name))
     for pair in ld_shims:
-        target, _, shim = pair.partition("|")
+        target, shim, *replaced = pair.split("|")
         if target not in by_name:
             log("ld shim: %s is not in the vendor image, skipping %s" % (target, pair))
-        elif shim not in by_name and shim in PLATFORM_SHIMS:
+            continue
+        for lib in replaced:
+            if not remove_needed(target, lib, elf_libdir(by_name[shim][0][5]) if shim in by_name else None):
+                raise RuntimeError("ld shim %s: %s does not need %s" % (pair, target, lib))
+            log("shim: %s no longer needs %s" % (target, lib))
+        if shim not in by_name and shim in PLATFORM_SHIMS:
             if add_needed(target, shim, None):
                 log("shim: %s now needs %s" % (target, shim))
         elif shim not in by_name:
@@ -567,7 +619,7 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
           skip_services=(), extra_libs=(), extra_files=(), vndk_names=None,
           binderized_hals=(), copy_files=(), gsi_files=(), gsi_links=(), gsi_dirs=(), gsi_autodetect=True, system_prop_prefixes=(),
           shim_lib=None, shim_targets=(), ld_shims=(), skip_commands=(), ueventd_extra=(), drop_files=(),
-          byte_patches=(), slack_mb=24, workdir=None, log=print):
+          byte_patches=(), rename_libs=(), slack_mb=24, workdir=None, log=print):
     """Write out_vendor, and return (plan, gsi_patches) for the caller to apply."""
     own = workdir is None
     if own:
@@ -676,6 +728,10 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
     if linked_fw:
         log("firmware: %d links from /system/etc/firmware to /vendor/firmware: %s"
             % (len(linked_fw), " ".join(linked_fw)))
+
+    # 2b2. Vendor libraries to keep under another name, as [(old name, new name)], for a replacement that
+    #      still needs the original. Done before the extra files, so one of those can take the old name.
+    renamed = rename_libraries(plan, rename_libs, log)
 
     # 2c. Files the caller supplies from outside the old image, as
     #     [(host_path, path_in_vendor, mode, replace)]. This is for what a monolithic Halium 9
@@ -792,6 +848,8 @@ def build(old_system, gsi_system, out_vendor, *, vndk, init_files,
             log("fstab: /%s -> /vendor/etc/%s" % (name, name))
 
     old.dump_many(pull)
+    for host, soname in renamed:
+        set_soname(host, soname)
     # The services to skip can also be in the vendor's own scripts, /vendor/etc/init/*.rc, which init reads
     # by itself. Files the caller supplied (extra_files) are left as they are.
     for entry in plan.entries:

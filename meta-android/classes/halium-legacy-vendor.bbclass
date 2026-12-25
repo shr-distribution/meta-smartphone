@@ -91,7 +91,7 @@ HALIUM_LEGACY_GSI_PRUNE ?= ""
 
 # Revision of lib/halium/legacy_vendor.py. Bitbake does not track imported
 # modules, so a change there would reuse the old task output; bump this with it.
-HALIUM_LEGACY_REV ?= "38"
+HALIUM_LEGACY_REV ?= "40"
 
 # Shims for the Android 9/11 framework copies a legacy vendor brings along.
 #
@@ -105,13 +105,20 @@ HALIUM_LEGACY_SHIM_TARGETS ?= ""
 # Its linker loads the shim with the library; the Android 16 one does not, so the shim becomes a
 # dependency of the library itself. The first name may also be a program of /vendor/bin, and the second
 # liblog.so of the platform, for an old daemon that uses it without naming it as a dependency.
+# "<library>|<shim library>|<old library>..." also drops the dependency on libraries that nothing provides, for
+# a shim that has what is used of them.
 HALIUM_LEGACY_LD_SHIMS ?= ""
 HALIUM_LEGACY_SHIM_LIB ?= "${STAGING_LIBDIR}/halium-legacy/libhalium_legacy_shim.so"
 DEPENDS += "${@'halium-legacy-shim patchelf-native' if (d.getVar('HALIUM_LEGACY_SHIM_TARGETS') or d.getVar('HALIUM_LEGACY_LD_SHIMS')) else ''}"
+DEPENDS += "${@'patchelf-native' if d.getVar('HALIUM_LEGACY_RENAME_LIBS') else ''}"
 
 # Files of the old vendor to leave out, as paths in /vendor: a 64-bit library the old tree has in /lib, or a
 # copy of a library that hides the one of the old /system/lib or the VNDK the rest was built against.
 HALIUM_LEGACY_DROP_FILES ?= ""
+
+# Libraries of the vendor to keep under another name, as <old name>:<new name>, soname included. For one of
+# ours (HALIUM_LEGACY_EXTRA_FILES) that takes the old name and passes on to the original what it lacks.
+HALIUM_LEGACY_RENAME_LIBS ?= ""
 
 # Byte patches of vendor files, as "<path in /vendor>:<hex file offset>:<old hex>:<new hex>". For a fix
 # to a vendor blob that is only a few bytes, so the blob itself stays out of the layer; the old bytes
@@ -166,6 +173,7 @@ python do_halium_legacy_vendor() {
         skip_commands=d.getVar("HALIUM_LEGACY_SKIP_COMMANDS").split(),
         ueventd_extra=[os.path.join(unpack, f) for f in d.getVar("HALIUM_LEGACY_UEVENTD_EXTRA").split()],
         byte_patches=lv.parse_byte_patches(d.getVar("HALIUM_LEGACY_BYTE_PATCHES")),
+        rename_libs=[tuple(x.split(":", 1)) for x in d.getVar("HALIUM_LEGACY_RENAME_LIBS").split()],
         slack_mb=int(d.getVar("HALIUM_LEGACY_SLACK_MB")),
         workdir=os.path.join(work, "build"),
         log=bb.note)

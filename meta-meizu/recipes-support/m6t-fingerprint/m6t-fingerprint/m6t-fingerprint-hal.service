@@ -1,0 +1,23 @@
+[Unit]
+Description=Fingerprint HAL of the Meizu M6T
+Requires=m6t-teei.service
+After=m6t-teei.service android-system.service
+# Registered with the container's hwservicemanager, so they go down and up with it.
+PartOf=android-system.service
+Before=biomd.service
+
+[Service]
+RootDirectory=/usr/lib/m6t-fingerprint
+RootDirectoryStartOnly=yes
+MountAPIVFS=yes
+BindPaths=/dev /var/lib/m6t-fingerprint:/data
+# Its library adds a service of its own to binder, and speaks the old protocol, which only the vendor service
+# manager still understands.
+BindPaths=/dev/vndbinder:/dev/binder
+ExecStartPre=/usr/libexec/m6t-teei-wait.sh
+ExecStart=/system/bin/toybox env LD_PRELOAD=/system/lib64/libfpprops.so LD_LIBRARY_PATH=/vendor/lib64/fp_a7 /vendor/bin/hw/android.hardware.biometrics.fingerprint@2.1-service
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
