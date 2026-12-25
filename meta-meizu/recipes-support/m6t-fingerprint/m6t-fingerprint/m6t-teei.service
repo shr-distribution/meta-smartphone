@@ -1,0 +1,21 @@
+[Unit]
+Description=Secure world of the Meizu M6T (Microtrust)
+# The kernel wants up to 1 MB of memory in one piece for it, which is only sure to be free early in the boot. It
+# starts the secure world once per boot, whether that works or not.
+DefaultDependencies=no
+RequiresMountsFor=/var/lib/m6t-fingerprint
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=/dev/teei_config
+
+[Service]
+RootDirectory=/usr/lib/m6t-fingerprint
+RootDirectoryStartOnly=yes
+MountAPIVFS=yes
+BindPaths=/dev /var/lib/m6t-fingerprint:/data
+ExecStartPre=/bin/rm -f /var/lib/m6t-fingerprint/props/soter.teei.init
+ExecStart=/system/bin/toybox env LD_PRELOAD=/system/lib64/libfpprops.so /vendor/bin/teei_daemon
+
+[Install]
+WantedBy=sysinit.target
