@@ -80,6 +80,7 @@ SRC_URI = "git://github.com/ttabouch12/android_kernel_samsung_msm8976.git;branch
            file://0024-iio-yas539-measure-when-a-raw-file-is-read.patch \
            file://0025-blk-cgroup-skip-the-root-blkg-when-no-policy-is-acti.patch \
            file://0026-fingerprint-vfs7xxx-look-the-HAL-up-in-its-own-PID-n.patch \
+           file://0027-binfmt_elf-fix-calculations-for-bss-padding.patch \
            file://luneos.cfg \
            "
 
