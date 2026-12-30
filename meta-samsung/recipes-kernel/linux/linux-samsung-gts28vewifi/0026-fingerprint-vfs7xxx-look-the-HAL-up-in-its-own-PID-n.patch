@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Wed, 30 Dec 2026 01:40:35 +0400
+Subject: [PATCH 26/26] fingerprint: vfs7xxx: look the HAL up in its own PID
+ namespace
+
+The HAL registers with its PID for the signal that says a finger is there.
+In an LXC container that is the PID it has in there, and the driver looked
+it up in the initial namespace: on the SM-T713 the HAL is 286, and the
+signal went to a kernel thread of the fuel gauge. Enrolment started and
+never saw a finger. Use the namespace of the caller, which is the same one
+when there is no container.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/fingerprint/vfs7xxx.c | 8 ++++++--
+ 1 file changed, 6 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/fingerprint/vfs7xxx.c b/drivers/fingerprint/vfs7xxx.c
+index b019d9bf..cfa7d1af 100644
+--- a/drivers/fingerprint/vfs7xxx.c
++++ b/drivers/fingerprint/vfs7xxx.c
+@@ -563,8 +563,12 @@ static int vfsspi_register_drdy_signal(struct vfsspi_device_data *vfsspi_device,
+ 		vfsspi_device->user_pid = usr_signal.user_pid;
+ 		vfsspi_device->signal_id = usr_signal.signal_id;
+ 		rcu_read_lock();
+-		/* find the task_struct associated with userpid */
+-		vfsspi_device->t = pid_task(find_pid_ns(vfsspi_device->user_pid, &init_pid_ns),
++		/*
++		 * find the task_struct associated with userpid; the HAL may
++		 * live in a PID namespace of its own and gives the PID it has
++		 * there
++		 */
++		vfsspi_device->t = pid_task(find_vpid(vfsspi_device->user_pid),
+ 			     PIDTYPE_PID);
+ 		if (vfsspi_device->t == NULL) {
+ 			pr_debug("%s No such pid\n", __func__);
+-- 
+2.34.1
+

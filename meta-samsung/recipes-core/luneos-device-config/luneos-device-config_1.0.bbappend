@@ -18,7 +18,7 @@
 # so "gta7litewifi" is the first property it reads and resolves directly.
 FILESEXTRAPATHS:prepend := "${THISDIR}/${PN}:"
 
-SRC_URI += "file://gta7litewifi-deviceinfo file://n2awifi-deviceinfo file://a3lte-deviceinfo file://goyavewifi-deviceinfo"
+SRC_URI += "file://gta7litewifi-deviceinfo file://n2awifi-deviceinfo file://a3lte-deviceinfo file://goyavewifi-deviceinfo file://gts28vewifi-deviceinfo"
 
 do_install:append() {
     install -d ${D}${datadir}/luneos/adaptations/gta7litewifi
@@ -35,4 +35,8 @@ do_install:append() {
     install -d ${D}${datadir}/luneos/adaptations/goyavewifi
     install -m 0644 ${UNPACKDIR}/goyavewifi-deviceinfo \
         ${D}${datadir}/luneos/adaptations/goyavewifi/deviceinfo
+    # gts28vewifi: ro.product.vendor.device of the LineageOS 18.1 vendor (SM-T713).
+    install -d ${D}${datadir}/luneos/adaptations/gts28vewifi
+    install -m 0644 ${UNPACKDIR}/gts28vewifi-deviceinfo \
+        ${D}${datadir}/luneos/adaptations/gts28vewifi/deviceinfo
 }

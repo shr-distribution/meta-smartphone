@@ -1,0 +1,1 @@
+# Empty on purpose: the USB gadget belongs to the host's adbd, not to the container.

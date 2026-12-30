@@ -1,0 +1,115 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 21:56:14 +0400
+Subject: [PATCH 24/24] iio: yas539: measure when a raw file is read
+
+in_magn_*_raw returned what the buffer had measured last, or 0. Android
+only uses the buffer; sensorfw's IIO adaptor reads the raw files. Start
+measuring at the first reading, wait for a sample, and stop when nobody
+has read one for three seconds. Poll the trigger only while the buffer is
+in use, and do not log every reading.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../iio/magnetometer/yas539/yas_mag_kernel.c  | 43 ++++++++++++++++++-
+ 1 file changed, 41 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/iio/magnetometer/yas539/yas_mag_kernel.c b/drivers/iio/magnetometer/yas539/yas_mag_kernel.c
+index b6b7a5a5..1b3e7738 100644
+--- a/drivers/iio/magnetometer/yas539/yas_mag_kernel.c
++++ b/drivers/iio/magnetometer/yas539/yas_mag_kernel.c
+@@ -63,6 +63,8 @@ struct yas_state {
+ 	int poll_delay;
+ 	atomic_t pseudo_irq_enable;
+ 	int32_t compass_data[3];
++	struct delayed_work raw_off;
++	bool raw_valid;
+ #ifdef CONFIG_HAS_EARLYSUSPEND
+ 	struct early_suspend sus;
+ #endif
+@@ -745,6 +747,38 @@ static ssize_t yas_ouflow_thresh_show(struct device *dev,
+ }
+ #endif
+ 
++/*
++ * The raw files showed what the buffer had measured last, or 0. Measure while
++ * somebody reads them, and stop when nobody has for a while.
++ */
++#define YAS_RAW_OFF_MS		3000
++
++static void yas_raw_off_func(struct work_struct *work)
++{
++	struct yas_state *st = container_of((struct delayed_work *)work,
++				struct yas_state, raw_off);
++	struct iio_dev *indio_dev = iio_priv_to_dev(st);
++
++	if (!iio_buffer_enabled(indio_dev))
++		yas_pseudo_irq_disable(indio_dev);
++}
++
++static void yas_raw_measure(struct iio_dev *indio_dev)
++{
++	struct yas_state *st = iio_priv(indio_dev);
++	int i;
++
++	mod_delayed_work(system_wq, &st->raw_off,
++			 msecs_to_jiffies(YAS_RAW_OFF_MS));
++	if (atomic_read(&st->pseudo_irq_enable))
++		return;
++
++	ACCESS_ONCE(st->raw_valid) = false;
++	yas_pseudo_irq_enable(indio_dev);
++	for (i = 0; i < 15 && !ACCESS_ONCE(st->raw_valid); i++)
++		msleep(20);
++}
++
+ static int yas_read_raw(struct iio_dev *indio_dev,
+ 		struct iio_chan_spec const *chan,
+ 		int *val,
+@@ -753,10 +787,12 @@ static int yas_read_raw(struct iio_dev *indio_dev,
+ 	struct yas_state  *st = iio_priv(indio_dev);
+ 	int ret = -EINVAL;
+ 
+-	pr_info("[SENSOR]: %s\n", __func__);
+ 	if (chan->type != IIO_MAGN)
+ 		return -EINVAL;
+ 
++	if (mask == 0)
++		yas_raw_measure(indio_dev);
++
+ 	mutex_lock(&st->lock);
+ 
+ 	switch (mask) {
+@@ -795,9 +831,10 @@ static void yas_work_func(struct work_struct *work)
+ 	if (ret == 1) {
+ 		for (i = 0; i < 3; i++)
+ 			st->compass_data[i] = mag[0].xyz.v[i];
++		st->raw_valid = true;
+ 	}
+ 	mutex_unlock(&st->lock);
+-	if (ret == 1)
++	if (ret == 1 && iio_buffer_enabled(indio_dev))
+ 		yas_data_rdy_trig_poll(indio_dev);
+ 	time_after = jiffies_to_msecs(jiffies);
+ 	delay = MSEC_PER_SEC / st->sampling_frequency
+@@ -1012,6 +1049,7 @@ static int yas_probe(struct i2c_client *i2c, const struct i2c_device_id *id)
+ 	st->mag.callback.usleep = yas_usleep;
+ 	st->mag.callback.current_time = yas_current_time;
+ 	INIT_DELAYED_WORK(&st->work, yas_work_func);
++	INIT_DELAYED_WORK(&st->raw_off, yas_raw_off_func);
+ 	mutex_init(&st->lock);
+ #ifdef CONFIG_HAS_EARLYSUSPEND
+ 	st->sus.level = EARLY_SUSPEND_LEVEL_BLANK_SCREEN + 1;
+@@ -1092,6 +1130,7 @@ static int yas_remove(struct i2c_client *i2c)
+ #ifdef CONFIG_HAS_EARLYSUSPEND
+ 		unregister_early_suspend(&st->sus);
+ #endif
++		cancel_delayed_work_sync(&st->raw_off);
+ 		yas_pseudo_irq_disable(indio_dev);
+ 		st->mag.term();
+ 		iio_device_unregister(indio_dev);
+-- 
+2.34.1
+

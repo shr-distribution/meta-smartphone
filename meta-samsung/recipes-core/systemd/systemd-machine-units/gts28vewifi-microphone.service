@@ -1,0 +1,11 @@
+[Unit]
+Description=Microphone volume of the SM-T713
+After=pulseaudio.service audiod.service
+PartOf=pulseaudio.service
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/gts28vewifi-microphone.sh
+
+[Install]
+WantedBy=pulseaudio.service

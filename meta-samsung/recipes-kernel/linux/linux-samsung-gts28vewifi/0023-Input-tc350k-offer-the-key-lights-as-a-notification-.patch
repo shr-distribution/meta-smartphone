@@ -1,0 +1,230 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 21:50:27 +0400
+Subject: [PATCH 23/24] Input: tc350k: offer the key lights as a notification
+ light
+
+The lights of the two touch keys went out with the screen, as the chip
+loses its power then. Register LED class devices for them, named red,
+green and blue as user space looks for a notification light. The chip has
+one light that is on or off, so it is lit while any of the three is.
+
+While the screen is off the chip gets power only for as long as the light
+is lit, and its interrupt stays disabled, so the keys do nothing. The
+power messages become pr_debug, as they would come with every blink.
+
+Upstream-Status: Inappropriate [vendor kernel driver]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/input/keyboard/tc350k.c | 142 +++++++++++++++++++++++++++++++-
+ 1 file changed, 140 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/input/keyboard/tc350k.c b/drivers/input/keyboard/tc350k.c
+index c01105ca..976028f3 100644
+--- a/drivers/input/keyboard/tc350k.c
++++ b/drivers/input/keyboard/tc350k.c
+@@ -248,6 +248,31 @@ struct tsk_event_val tsk_ev_swap[4] =
+ 	{0x01 << 5, TSK_RELEASE, KEY_APPSELECT, "recent"}
+ };
+ 
++#ifdef CONFIG_LEDS_CLASS
++/*
++ * The two key lights as a notification light while the screen is off, one LED
++ * class device per colour name, as user space expects of such a light. The
++ * chip has a single on/off light, lit while any of the three is.
++ */
++#define TC300K_NOTIFY_LEDS	3
++#define TC300K_NOTIFY_START_MS	200
++
++static const char * const tc300k_notify_names[TC300K_NOTIFY_LEDS] = {
++	"red", "green", "blue"
++};
++
++struct tc300k_data;
++
++struct tc300k_notify_led {
++	struct led_classdev cdev;
++	struct tc300k_data *data;
++	bool registered;
++};
++
++static void tc300k_notify_register(struct tc300k_data *data);
++static void tc300k_notify_unregister(struct tc300k_data *data);
++#endif
++
+ struct tc300k_data {
+ 	struct device *sec_touchkey;
+ 	struct i2c_client *client;
+@@ -286,6 +311,13 @@ struct tc300k_data {
+ 	bool led_twinkle_check;
+ #endif
+ 
++#ifdef CONFIG_LEDS_CLASS
++	struct tc300k_notify_led notify_led[TC300K_NOTIFY_LEDS];
++	struct work_struct notify_work;
++	unsigned long notify_mask;
++	bool notify_lit;
++#endif
++
+ 	struct pinctrl *pinctrl_i2c;
+ 	struct pinctrl *pinctrl_irq;
+ 	struct pinctrl_state *pin_state[4];
+@@ -518,11 +550,11 @@ int tc300k_touchkey_power(struct tc300k_data *data, bool on)
+ 	//struct regulator *regulator;
+ 	//int ret = 0;
+ 
+-	printk(KERN_DEBUG "[TK] %s %s\n", __func__, on ? "on" : "off");
++	pr_debug("[TK] %s %s\n", __func__, on ? "on" : "off");
+ 
+ 
+ 	if (tc300k_power_enabled == on){
+-		printk(KERN_DEBUG "[TK] %s - already on\n", __func__);
++		pr_debug("[TK] %s - already on\n", __func__);
+ 		return 0;
+ 
+ 	}
+@@ -2609,6 +2641,10 @@ static int tc300k_probe(struct i2c_client *client,
+ 	}
+ #endif
+ 
++#ifdef CONFIG_LEDS_CLASS
++	tc300k_notify_register(data);
++#endif
++
+ #ifdef CONFIG_FB
+ 	data->fb_notif.notifier_call = fb_notifier_callback;
+ 	if (fb_register_client(&data->fb_notif))
+@@ -2668,6 +2704,9 @@ static int tc300k_remove(struct i2c_client *client)
+ {
+ 	struct tc300k_data *data = i2c_get_clientdata(client);
+ 
++#ifdef CONFIG_LEDS_CLASS
++	tc300k_notify_unregister(data);
++#endif
+ #ifdef CONFIG_HAS_EARLYSUSPEND
+ 	unregister_early_suspend(&data->early_suspend);
+ #endif
+@@ -2700,6 +2739,92 @@ static void tc300k_shutdown(struct i2c_client *client)
+ 	}
+ }
+ 
++#ifdef CONFIG_LEDS_CLASS
++/*
++ * With the screen off the chip has no power. Give it power for as long as the
++ * light is lit and no longer. The interrupt stays disabled (tc300k_suspend),
++ * so touching the keys does nothing. With the screen on the lights belong to
++ * the brightness attribute.
++ */
++static void tc300k_notify_work(struct work_struct *work)
++{
++	struct tc300k_data *data = container_of(work, struct tc300k_data,
++						notify_work);
++	bool lit;
++	int ret;
++
++	mutex_lock(&data->lock);
++	lit = data->notify_mask != 0;
++	if (data->enabled || data->fw_downloding || lit == data->notify_lit)
++		goto out;
++
++	if (lit) {
++		data->power(data, true);
++		msleep(TC300K_NOTIFY_START_MS);
++		ret = i2c_smbus_write_byte_data(data->client, TC300K_CMD_ADDR,
++						TC300K_CMD_LED_ON);
++		if (ret < 0) {
++			dev_err_ratelimited(&data->client->dev,
++				"[TK] notification light fail(%d)\n", ret);
++			data->power(data, false);
++			goto out;
++		}
++	} else {
++		data->power(data, false);
++	}
++	data->notify_lit = lit;
++out:
++	mutex_unlock(&data->lock);
++}
++
++/* May be called from the timer trigger, in atomic context. */
++static void tc300k_notify_set(struct led_classdev *cdev,
++			      enum led_brightness brightness)
++{
++	struct tc300k_notify_led *led = container_of(cdev,
++					struct tc300k_notify_led, cdev);
++	struct tc300k_data *data = led->data;
++
++	if (brightness)
++		set_bit(led - data->notify_led, &data->notify_mask);
++	else
++		clear_bit(led - data->notify_led, &data->notify_mask);
++	schedule_work(&data->notify_work);
++}
++
++static void tc300k_notify_register(struct tc300k_data *data)
++{
++	struct tc300k_notify_led *led;
++	int i, ret;
++
++	INIT_WORK(&data->notify_work, tc300k_notify_work);
++	for (i = 0; i < TC300K_NOTIFY_LEDS; i++) {
++		led = &data->notify_led[i];
++		led->data = data;
++		led->cdev.name = tc300k_notify_names[i];
++		led->cdev.max_brightness = LED_FULL;
++		led->cdev.brightness_set = tc300k_notify_set;
++		ret = led_classdev_register(&data->client->dev, &led->cdev);
++		if (ret)
++			dev_err(&data->client->dev,
++				"[TK] no notification light %s (%d)\n",
++				tc300k_notify_names[i], ret);
++		else
++			led->registered = true;
++	}
++}
++
++static void tc300k_notify_unregister(struct tc300k_data *data)
++{
++	int i;
++
++	for (i = 0; i < TC300K_NOTIFY_LEDS; i++)
++		if (data->notify_led[i].registered)
++			led_classdev_unregister(&data->notify_led[i].cdev);
++	cancel_work_sync(&data->notify_work);
++}
++#endif
++
+ #if defined(CONFIG_PM)
+ static int tc300k_suspend(struct device *dev)
+ {
+@@ -2721,6 +2846,11 @@ static int tc300k_suspend(struct device *dev)
+ 	tc300k_release_all_fingers(data);
+ 	data->power(data, false);
+ 	data->led_on = false;
++#ifdef CONFIG_LEDS_CLASS
++	data->notify_lit = false;
++	if (data->notify_mask)
++		schedule_work(&data->notify_work);
++#endif
+ 
+ 	mutex_unlock(&data->lock);
+ 
+@@ -2741,6 +2871,14 @@ static int tc300k_resume(struct device *dev)
+ 	}
+ 	dev_notice(&data->client->dev, "[TK] %s: users=%d\n", __func__, data->input_dev->users);
+ 
++#ifdef CONFIG_LEDS_CLASS
++	/* Start the chip afresh, with its light off. */
++	if (data->notify_lit) {
++		data->power(data, false);
++		data->notify_lit = false;
++		msleep(20);
++	}
++#endif
+ 	data->power(data, true);
+ 	msleep(200);
+ 	enable_irq(client->irq);
+-- 
+2.34.1
+

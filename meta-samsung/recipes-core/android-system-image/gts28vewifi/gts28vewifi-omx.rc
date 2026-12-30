@@ -1,0 +1,10 @@
+# LineageOS's file plus LD_PRELOAD. libOmxVenc.so needs the vendor's libgui.so, and that android::PermissionCache,
+# which the VNDK does not have: OMXMaster could not make any OMX.qcom.video.encoder.* ("NotImplemented"), so there was
+# no video encoder. As with the camera daemon (gts28vewifi-camera.rc).
+service vendor.media.omx /vendor/bin/hw/android.hardware.media.omx@1.0-service
+    class main
+    user mediacodec
+    group camera drmrpc mediadrm
+    ioprio rt 4
+    writepid /dev/cpuset/foreground/tasks
+    setenv LD_PRELOAD /vendor/lib/libpermissioncache_shim.so

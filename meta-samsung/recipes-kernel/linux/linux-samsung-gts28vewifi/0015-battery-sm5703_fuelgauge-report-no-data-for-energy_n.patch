@@ -1,0 +1,41 @@
+From 6b7c6844343e080dead368740504f4254495527a Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 18:55:19 +0400
+Subject: [PATCH 15/16] battery: sm5703_fuelgauge: report no data for
+ energy_now
+
+The fuel gauge lists energy_now but has no value for it, and answered -EINVAL.
+Reading its uevent file then fails and logs an error on the device. journald
+reads that file for each message of the device, so it looped about 53 times a
+second and the start of LuneOS on the SM-T713 got stuck behind it.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/battery/sm5703_fuelgauge.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/battery/sm5703_fuelgauge.c b/drivers/battery/sm5703_fuelgauge.c
+index ce950504..fdd5ba6d 100644
+--- a/drivers/battery/sm5703_fuelgauge.c
++++ b/drivers/battery/sm5703_fuelgauge.c
+@@ -1710,13 +1710,15 @@ static int sm5703_fg_get_property(struct power_supply *psy,
+ 	int soc_type = val->intval;
+ 
+ 	switch (psp) {
++	case POWER_SUPPLY_PROP_ENERGY_NOW:
++		/* sec_hal_fg_get_property() has no value for it */
++		return -ENODATA;
+ 	case POWER_SUPPLY_PROP_PRESENT:
+ 	case POWER_SUPPLY_PROP_VOLTAGE_NOW:
+ 	case POWER_SUPPLY_PROP_VOLTAGE_AVG:
+ 	case POWER_SUPPLY_PROP_INPUT_VOLTAGE_REGULATION:
+ 	case POWER_SUPPLY_PROP_CURRENT_NOW:
+ 	case POWER_SUPPLY_PROP_CURRENT_AVG:
+-	case POWER_SUPPLY_PROP_ENERGY_NOW:
+ 	case POWER_SUPPLY_PROP_CAPACITY:
+ 	case POWER_SUPPLY_PROP_TEMP:
+ 	case POWER_SUPPLY_PROP_TEMP_AMBIENT:
+-- 
+2.34.1
+

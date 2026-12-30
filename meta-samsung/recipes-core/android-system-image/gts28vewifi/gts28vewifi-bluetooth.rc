@@ -1,0 +1,20 @@
+# LineageOS's file plus the net_bt_stack group (3008): /efs/bluetooth/bt_addr is 0640 radio:net_bt_stack, and
+# without the group the HAL aborts with "No Bluetooth Address!".
+service vendor.bluetooth-1-0 /vendor/bin/hw/android.hardware.bluetooth@1.0-service
+    interface android.hardware.bluetooth@1.0::IBluetoothHci default
+    class hal
+    capabilities BLOCK_SUSPEND NET_ADMIN SYS_NICE
+    user bluetooth
+    group bluetooth 3008
+    task_profiles HighPerformance
+
+# libbt-vendor starts wcnss_filter itself (vendor.wc_transport.start_hci=true, in init.qcom.rc) once it has loaded the
+# chip's firmware over /dev/ttyHS0. start-android-hals.sh starts every "disabled" late_start service at boot, so the
+# filter ate the chip's answers during the load and bluebinder timed out. A class that script does not start; the
+# same as on bullhead.
+service start_hci_filter /vendor/bin/wcnss_filter
+    override
+    class luneos_off
+    user bluetooth
+    group bluetooth oem_2950
+    disabled

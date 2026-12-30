@@ -1,0 +1,31 @@
+From 83e2f965ddafb6daea29407d3a1df1c96608695d Mon Sep 17 00:00:00 2001
+From: Bhushan Shah <bhush94@gmail.com>
+Date: Mon, 10 Jul 2017 15:04:11 +0530
+Subject: [PATCH 08/13] Select SECURITY_ANDROID_GID_CAPABILITIES when enabling
+ paranoid network
+
+This is for backward compatibilty after commit
+
+3f834597892: Introduce the SECURITY_ANDROID_GID_CAPABILITIES option
+
+Upstream-Status: Inappropriate [Android-specific]
+Change-Id: Iaa0ca10fc1a5b3fe490363e5432d3aefe2c51674
+Signed-off-by: Bhushan Shah <bhush94@gmail.com>
+Suggested-by: Ratchanan Srirattanamet <peathot@hotmail.com>
+(cherry picked from commit 91506c596892de2160799cf69282a7488fdd24ca)
+---
+ net/Kconfig | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/net/Kconfig b/net/Kconfig
+index f55f0816..7be8c74e 100644
+--- a/net/Kconfig
++++ b/net/Kconfig
+@@ -85,6 +85,7 @@ endif # if INET
+ config ANDROID_PARANOID_NETWORK
+ 	bool "Only allow certain groups to create sockets"
+ 	default y
++	select SECURITY_ANDROID_GID_CAPABILITIES
+ 	help
+ 		none
+ 

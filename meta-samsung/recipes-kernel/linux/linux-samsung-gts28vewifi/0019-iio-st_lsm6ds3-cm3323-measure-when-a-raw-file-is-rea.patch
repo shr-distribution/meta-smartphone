@@ -1,0 +1,254 @@
+From 195418c4eb9c663723968a61e30115285a5dc5ff Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 20:02:46 +0400
+Subject: [PATCH] iio: st_lsm6ds3, cm3323: measure when a raw file is read
+
+lsm6ds3 switched the sensor on, read the registers at once and switched it off
+again, so in_accel_x_raw kept returning an old sample. cm3323 returned what the
+buffer had measured last, or 0. Android only uses the buffers; sensorfw's IIO
+adaptor reads the raw files. Switch the sensor on for the first reading, wait
+for a sample, and switch it off when nobody has read it for three seconds.
+
+Leave cm3323 only the raw file of the green channel, the one that follows the
+lux: sensorfw takes all of them for one value.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/iio/imu/st_lsm6ds3.h      |  1 +
+ drivers/iio/imu/st_lsm6ds3_core.c | 45 +++++++++++++++++++---
+ drivers/iio/light/cm3323.c        | 62 ++++++++++++++++++++++++++++---
+ 3 files changed, 96 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/iio/imu/st_lsm6ds3.h b/drivers/iio/imu/st_lsm6ds3.h
+index b80892b6..1edbf26b 100644
+--- a/drivers/iio/imu/st_lsm6ds3.h
++++ b/drivers/iio/imu/st_lsm6ds3.h
+@@ -179,6 +179,7 @@ struct lsm6ds3_sensor_data {
+ 
+ 	int st_mode;
+ 	int64_t old_timestamp;
++	struct delayed_work raw_off_work;
+ #if (LSM6DS3_HRTIMER_TRIGGER > 0)
+ 	struct hrtimer hr_timer;
+ 	ktime_t ktime;
+diff --git a/drivers/iio/imu/st_lsm6ds3_core.c b/drivers/iio/imu/st_lsm6ds3_core.c
+index bda86f7a..1e3a2c06 100644
+--- a/drivers/iio/imu/st_lsm6ds3_core.c
++++ b/drivers/iio/imu/st_lsm6ds3_core.c
+@@ -1280,6 +1280,27 @@ static int st_lsm6ds3_set_fs(struct lsm6ds3_sensor_data *sdata,
+ 	return 0;
+ }
+ 
++/*
++ * A reading from sysfs needs the sensor on for long enough to take a sample.
++ * Leave it on while somebody keeps reading, and switch it off afterwards.
++ */
++#define ST_LSM6DS3_RAW_ACCEL_START_MS		30
++#define ST_LSM6DS3_RAW_GYRO_START_MS		100
++#define ST_LSM6DS3_RAW_IDLE_MS			3000
++
++static void st_lsm6ds3_raw_off_work(struct work_struct *work)
++{
++	struct lsm6ds3_sensor_data *sdata = container_of(to_delayed_work(work),
++				struct lsm6ds3_sensor_data, raw_off_work);
++	struct iio_dev *indio_dev = sdata->cdata->indio_dev[sdata->sindex];
++
++	mutex_lock(&indio_dev->mlock);
++	if (indio_dev->currentmode != INDIO_BUFFER_TRIGGERED &&
++	    (sdata->cdata->sensors_enabled & (1 << sdata->sindex)))
++		st_lsm6ds3_set_enable(sdata, false);
++	mutex_unlock(&indio_dev->mlock);
++}
++
+ static int st_lsm6ds3_read_raw(struct iio_dev *indio_dev,
+ 			struct iio_chan_spec const *ch, int *val,
+ 							int *val2, long mask)
+@@ -1296,11 +1317,18 @@ static int st_lsm6ds3_read_raw(struct iio_dev *indio_dev,
+ 			return -EBUSY;
+ 		}
+ 
+-		err = st_lsm6ds3_set_enable(sdata, true);
+-		if (err < 0) {
+-			mutex_unlock(&indio_dev->mlock);
+-			return -EBUSY;
++		if (!(sdata->cdata->sensors_enabled & (1 << sdata->sindex))) {
++			err = st_lsm6ds3_set_enable(sdata, true);
++			if (err < 0) {
++				mutex_unlock(&indio_dev->mlock);
++				return -EBUSY;
++			}
++			msleep(sdata->sindex == ST_INDIO_DEV_GYRO ?
++				ST_LSM6DS3_RAW_GYRO_START_MS :
++				ST_LSM6DS3_RAW_ACCEL_START_MS);
+ 		}
++		mod_delayed_work(system_freezable_wq, &sdata->raw_off_work,
++				msecs_to_jiffies(ST_LSM6DS3_RAW_IDLE_MS));
+ 
+ 		err = sdata->cdata->tf->read(&sdata->cdata->tb,
+ 					sdata->cdata->dev, ch->address,
+@@ -1313,8 +1341,6 @@ static int st_lsm6ds3_read_raw(struct iio_dev *indio_dev,
+ 		*val = (s16)get_unaligned_le16(outdata);
+ 		*val = *val >> ch->scan_type.shift;
+ 
+-		err = st_lsm6ds3_set_enable(sdata, false);
+-
+ 		mutex_unlock(&indio_dev->mlock);
+ 
+ 		return IIO_VAL_INT;
+@@ -3543,6 +3569,7 @@ int st_lsm6ds3_common_probe(struct lsm6ds3_data *cdata, int irq)
+ 		sdata = iio_priv(cdata->indio_dev[i]);
+ 		sdata->cdata = cdata;
+ 		sdata->sindex = i;
++		INIT_DELAYED_WORK(&sdata->raw_off_work, st_lsm6ds3_raw_off_work);
+ 		sdata->st_mode = 3;
+ 
+ 		if (i == ST_INDIO_DEV_ACCEL) {
+@@ -3732,6 +3759,12 @@ void st_lsm6ds3_common_remove(struct lsm6ds3_data *cdata, int irq)
+ 	for (i = 0; i < ST_INDIO_DEV_NUM; i++)
+ 		iio_device_unregister(cdata->indio_dev[i]);
+ 
++	for (i = 0; i < ST_INDIO_DEV_NUM; i++) {
++		struct lsm6ds3_sensor_data *sd = iio_priv(cdata->indio_dev[i]);
++
++		cancel_delayed_work_sync(&sd->raw_off_work);
++	}
++
+ 	if (irq > 0)
+ 		st_lsm6ds3_deallocate_triggers(cdata, irq);
+ 
+diff --git a/drivers/iio/light/cm3323.c b/drivers/iio/light/cm3323.c
+index 85516c5c..899f980b 100644
+--- a/drivers/iio/light/cm3323.c
++++ b/drivers/iio/light/cm3323.c
+@@ -65,22 +65,23 @@ enum {
+ #define CM3323_LIGHT_INFO_SHARED_MASK	(BIT(IIO_CHAN_INFO_SCALE))
+ #define CM3323_LIGHT_INFO_SEPARATE_MASK	(BIT(IIO_CHAN_INFO_RAW))
+ 
+-#define CM3323_LIGHT_CHANNEL(color)					\
++#define CM3323_LIGHT_CHANNEL(color, info)					\
+ {									\
+ 	.type = IIO_LIGHT,						\
+ 	.modified = 1,							\
+ 	.channel2 = IIO_MOD_LIGHT_##color,				\
+-	.info_mask_separate = CM3323_LIGHT_INFO_SEPARATE_MASK,		\
++	.info_mask_separate = info,					\
+ 	.info_mask_shared_by_type = CM3323_LIGHT_INFO_SHARED_MASK,	\
+ 	.scan_index = CM3323_SCAN_LIGHT_CH_##color,			\
+ 	.scan_type = IIO_ST('s', 32, 32, 0)				\
+ }
+ 
+ static const struct iio_chan_spec cm3323_light_channels[] = {
+-	CM3323_LIGHT_CHANNEL(RED),
+-	CM3323_LIGHT_CHANNEL(GREEN),
+-	CM3323_LIGHT_CHANNEL(BLUE),
+-	CM3323_LIGHT_CHANNEL(CLEAR),
++	/* only green has a raw file: it is the one that follows the lux */
++	CM3323_LIGHT_CHANNEL(RED, 0),
++	CM3323_LIGHT_CHANNEL(GREEN, CM3323_LIGHT_INFO_SEPARATE_MASK),
++	CM3323_LIGHT_CHANNEL(BLUE, 0),
++	CM3323_LIGHT_CHANNEL(CLEAR, 0),
+ 	IIO_CHAN_SOFT_TIMESTAMP(CM3323_SCAN_LIGHT_TIMESTAMP)
+ };
+ 
+@@ -116,6 +117,8 @@ struct cm3323_p {
+ 	struct iio_trigger *trig;
+ 	int16_t sampling_frequency_light;
+ 	atomic_t pseudo_irq_enable_light;
++	bool raw_on;
++	struct delayed_work raw_off_work;
+ 	struct mutex lock;
+ 	spinlock_t spin_lock;
+ };
+@@ -443,6 +446,7 @@ static int cm3323_light_pseudo_irq_disable(struct iio_dev *indio_dev)
+ 	if (atomic_cmpxchg(&st->pseudo_irq_enable_light, 1, 0)) {
+ 		mutex_lock(&st->lock);
+ 		cm3323_light_disable(st);
++		st->raw_on = false;
+ 		mutex_unlock(&st->lock);
+ 	}
+ 	return 0;
+@@ -472,6 +476,41 @@ static const struct iio_trigger_ops cm3323_light_trigger_ops = {
+ 	.set_trigger_state = &cm3323_data_light_rdy_trigger_set_state,
+ };
+ 
++/*
++ * Without the buffer nothing measures. Switch the sensor on for a reading from
++ * sysfs, and off again once nobody has read it for a while.
++ */
++#define CM3323_RAW_START_MS	100
++#define CM3323_RAW_IDLE_MS	3000
++
++static void cm3323_raw_off_work(struct work_struct *work)
++{
++	struct cm3323_p *st = container_of(to_delayed_work(work),
++			struct cm3323_p, raw_off_work);
++
++	mutex_lock(&st->lock);
++	if (st->raw_on && !atomic_read(&st->pseudo_irq_enable_light))
++		cm3323_i2c_write(st, REG_CS_CONF1, als_reg_setting[1][1]);
++	st->raw_on = false;
++	mutex_unlock(&st->lock);
++}
++
++/* called with st->lock held */
++static void cm3323_raw_update(struct cm3323_p *st)
++{
++	if (atomic_read(&st->pseudo_irq_enable_light))
++		return;
++
++	if (!st->raw_on) {
++		cm3323_i2c_write(st, REG_CS_CONF1, als_reg_setting[0][1]);
++		msleep(CM3323_RAW_START_MS);
++		st->raw_on = true;
++	}
++	cm3323_i2c_read_word(st, REG_GREEN, &st->color[1]);
++	mod_delayed_work(system_freezable_wq, &st->raw_off_work,
++			msecs_to_jiffies(CM3323_RAW_IDLE_MS));
++}
++
+ static int cm3323_read_raw_light(struct iio_dev *indio_dev,
+ 		struct iio_chan_spec const *chan,
+ 		int *val, int *val2, long mask) {
+@@ -485,6 +524,7 @@ static int cm3323_read_raw_light(struct iio_dev *indio_dev,
+ 
+ 	switch (mask) {
+ 	case 0:
++		cm3323_raw_update(st);
+ 		*val = st->color[chan->channel2 - IIO_MOD_LIGHT_RED];
+ 		ret = IIO_VAL_INT;
+ 		break;
+@@ -637,6 +677,7 @@ static int cm3323_probe(struct i2c_client *client,
+ 
+ 	spin_lock_init(&cm3323_data->spin_lock);
+ 	mutex_init(&cm3323_data->lock);
++	INIT_DELAYED_WORK(&cm3323_data->raw_off_work, cm3323_raw_off_work);
+ 
+ 	ret = cm3323_light_probe_buffer(indio_dev);
+ 	if (ret) {
+@@ -709,6 +750,8 @@ static int cm3323_remove(struct i2c_client *client)
+ {
+ 	struct cm3323_p *cm3323_data = i2c_get_clientdata(client);
+ 
++	cancel_delayed_work_sync(&cm3323_data->raw_off_work);
++
+ 	/* device off */
+ 	if (cm3323_data->power_state & LIGHT_ENABLED)
+ 		cm3323_light_disable(cm3323_data);
+@@ -725,6 +768,13 @@ static int cm3323_suspend(struct device *dev)
+ {
+ 	struct cm3323_p *cm3323_data = dev_get_drvdata(dev);
+ 
++	mutex_lock(&cm3323_data->lock);
++	if (cm3323_data->raw_on)
++		cm3323_i2c_write(cm3323_data, REG_CS_CONF1,
++				als_reg_setting[1][1]);
++	cm3323_data->raw_on = false;
++	mutex_unlock(&cm3323_data->lock);
++
+ 	if (cm3323_data->power_state & LIGHT_ENABLED) {
+ 		pr_info("[SENSOR]: %s\n", __func__);
+ 		cm3323_light_disable(cm3323_data);
+-- 
+2.34.1
+

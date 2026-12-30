@@ -1,0 +1,12 @@
+# The camera daemon, as in init/hw/init.qcom.rc, without the writepid to a cpuset the container does not have and with
+# what its Android 11 libraries lack under the GSI (29 Dec 2026):
+#  - libpermissioncache_shim.so has android::PermissionCache, which libgui.so wants from the full libbinder.so;
+#  - the directory has our small libandroid.so, for the statistics libraries' motion sensor calls. The real one
+#    needs libandroid_runtime and with it most of the framework, which cannot load here.
+service qcamerasvr /vendor/bin/mm-qcamera-daemon
+    override
+    class late_start
+    user camera
+    group camera system inet input graphics
+    setenv LD_LIBRARY_PATH /vendor/lib/gts28vewifi-camera
+    setenv LD_PRELOAD /vendor/lib/libpermissioncache_shim.so

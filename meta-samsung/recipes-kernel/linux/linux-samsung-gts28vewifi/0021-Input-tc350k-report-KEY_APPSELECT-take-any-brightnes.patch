@@ -1,0 +1,85 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 21:16:58 +0400
+Subject: [PATCH] Input: tc350k: report KEY_APPSELECT, take any brightness
+
+The recent apps key reports KEY_RECENT (254), a code of Samsung's that no
+key map outside Android knows. KEY_APPSELECT is the standard one for it,
+and the one in LuneOS's key map.
+
+The brightness attribute refused anything but 0 and 1. LuneOS writes a
+level from 0 to 255; switch the lights on for any above 0.
+
+Upstream-Status: Inappropriate [vendor kernel driver]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/input/keyboard/tc350k.c | 21 +++++++++------------
+ 1 file changed, 9 insertions(+), 12 deletions(-)
+
+diff --git a/drivers/input/keyboard/tc350k.c b/drivers/input/keyboard/tc350k.c
+index cd6056d3..c01105ca 100644
+--- a/drivers/input/keyboard/tc350k.c
++++ b/drivers/input/keyboard/tc350k.c
+@@ -223,29 +223,29 @@ struct tsk_event_val {
+ struct tsk_event_val tsk_ev_old[8] =
+ {
+ 	{0x01, TSK_PRESS, KEY_BACK, "back"},
+-	{0x02, TSK_PRESS, KEY_RECENT, "recent"},
++	{0x02, TSK_PRESS, KEY_APPSELECT, "recent"},
+ 	{0x03, TSK_PRESS, KEY_TSP_TKEY_DUMMY, "dummy_back"},
+ 	{0x04, TSK_PRESS, KEY_TSP_TKEY_DUMMY, "dummy_menu"},
+ 	{0x09, TSK_RELEASE, KEY_BACK, "back"},
+-	{0x0A, TSK_RELEASE, KEY_RECENT, "recent"},
++	{0x0A, TSK_RELEASE, KEY_APPSELECT, "recent"},
+ 	{0x0B, TSK_RELEASE, KEY_TSP_TKEY_DUMMY, "dummy_back"},
+ 	{0x0C, TSK_RELEASE, KEY_TSP_TKEY_DUMMY, "dummy_menu"}
+ };
+ 
+ struct tsk_event_val tsk_ev[4] =
+ {
+-	{0x01 << 0, TSK_PRESS, KEY_RECENT, "recent"},
++	{0x01 << 0, TSK_PRESS, KEY_APPSELECT, "recent"},
+ 	{0x01 << 1, TSK_PRESS, KEY_BACK, "back"},
+-	{0x01 << 4, TSK_RELEASE, KEY_RECENT, "recent"},
++	{0x01 << 4, TSK_RELEASE, KEY_APPSELECT, "recent"},
+ 	{0x01 << 5, TSK_RELEASE, KEY_BACK, "back"}
+ };
+ 
+ struct tsk_event_val tsk_ev_swap[4] =
+ {
+ 	{0x01 << 0, TSK_PRESS, KEY_BACK, "back"},
+-	{0x01 << 1, TSK_PRESS, KEY_RECENT, "recent"},
++	{0x01 << 1, TSK_PRESS, KEY_APPSELECT, "recent"},
+ 	{0x01 << 4, TSK_RELEASE, KEY_BACK, "back"},
+-	{0x01 << 5, TSK_RELEASE, KEY_RECENT, "recent"}
++	{0x01 << 5, TSK_RELEASE, KEY_APPSELECT, "recent"}
+ };
+ 
+ struct tc300k_data {
+@@ -652,7 +652,7 @@ static irqreturn_t tc300k_interrupt(int irq, void *dev_id)
+ #endif
+ #ifdef CONFIG_INPUT_BOOSTER
+ 			/* Enable Touckkey input booster at Back key Release */
+-			if ((data->tsk_ev_val[i].tsk_keycode == KEY_BACK || data->tsk_ev_val[i].tsk_keycode == KEY_RECENT)
++			if ((data->tsk_ev_val[i].tsk_keycode == KEY_BACK || data->tsk_ev_val[i].tsk_keycode == KEY_APPSELECT)
+ 					&& !data->tsk_ev_val[i].tsk_status)
+ 				input_booster_send_event(BOOSTER_DEVICE_TOUCHKEY, BOOSTER_MODE_ON);
+ #endif
+@@ -712,11 +712,8 @@ static ssize_t tc300k_led_control(struct device *dev,
+ 		return count;
+ 	}
+ 
+-	if (!(scan_buffer == 0 || scan_buffer == 1)) {
+-		dev_err(&client->dev, "[TK] %s: wrong command(%d)\n",
+-			__func__, scan_buffer);
+-		return count;
+-	}
++	/* A brightness, as for any LED; there is only on and off. */
++	scan_buffer = scan_buffer > 0;
+ 
+ #ifdef LED_TWINKLE_BOOTING
+ 	if (data->led_twinkle_check == 1){
+-- 
+2.34.1
+

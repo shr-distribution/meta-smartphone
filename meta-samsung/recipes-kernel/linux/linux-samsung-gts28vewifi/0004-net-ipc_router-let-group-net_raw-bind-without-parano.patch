@@ -1,0 +1,44 @@
+From ad1cc43f376618f851d56378f70ed81d727597d2 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Fri, 9 Oct 2026 07:46:00 +0200
+Subject: [PATCH 04/13] net: ipc_router: let group net_raw bind without
+ paranoid networking
+
+The bullhead vendor's QMI clients reach the IPC router without CAP_NET_RAW:
+pm-service (per_mgr) runs as user system, group net_raw, and rmt_storage
+drops its privileges with setgid()/setuid()/capset() before it registers its
+service. On Android, CONFIG_ANDROID_PARANOID_NETWORK makes
+capable(CAP_NET_RAW) succeed for group net_raw, so the router's bind check
+lets them through.
+
+LuneOS turns paranoid networking off, because it limits sockets to the inet
+group, which the glibc userspace does not carry. The router then refuses
+them ("msm_ipc_router_bind: ... Do not have permissions"); on the Galaxy A3
+(2015), whose 3.10 kernel has the same check, the modem lost its EFS and
+reset the phone about ten seconds after it came out of reset.
+
+Accept an effective or supplementary group of net_raw in the router's own
+check_permissions(), which is what paranoid networking granted here, without
+bringing back its socket restrictions. Same change as on
+a3-2015/3.10/lineage-18.1.
+
+Upstream-Status: Inappropriate [Qualcomm vendor driver]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ net/ipc_router/ipc_router_security.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/net/ipc_router/ipc_router_security.c b/net/ipc_router/ipc_router_security.c
+index 36763d1b..3ec8840e 100644
+--- a/net/ipc_router/ipc_router_security.c
++++ b/net/ipc_router/ipc_router_security.c
+@@ -82,7 +82,8 @@ void signal_irsc_completion(void)
+ int check_permissions(void)
+ {
+ 	int rc = 0;
+-	if (capable(CAP_NET_RAW) || capable(CAP_NET_BIND_SERVICE))
++	if (capable(CAP_NET_RAW) || capable(CAP_NET_BIND_SERVICE) ||
++	    in_egroup_p(make_kgid(current_user_ns(), AID_NET_RAW)))
+ 		rc = 1;
+ 	return rc;
+ }

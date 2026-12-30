@@ -1,0 +1,56 @@
+From 0a809e2b87746a0e48769c03c731855a518d4a40 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 19:59:29 +0400
+Subject: [PATCH] qcacld-2.0: do not unload the built-in driver when its
+ interfaces are down
+
+Built in, the driver unloads itself in ndo_stop once no interface is up, and
+wlan0 disappears until "sta" is written to fwpath again. Android's Wi-Fi HAL
+does that; on LuneOS connman takes wlan0 down and up once when it starts, and
+Wi-Fi was gone. Leave the driver loaded.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c   | 22 ++++---------------
+ 1 file changed, 4 insertions(+), 18 deletions(-)
+
+diff --git a/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c b/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c
+index 7470a508..1d94e3cc 100644
+--- a/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c
++++ b/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c
+@@ -9562,27 +9562,13 @@ static int kickstart_driver(bool load, bool mode_change)
+  * wlan_hdd_stop_enter_lowpower() - Enter low power mode
+  * @hdd_ctx:	HDD context
+  *
+- * For static driver, when all the interfaces are down, enter low power mode by
+- * bringing down WLAN hardware.
++ * The static driver used to unload itself here, and only writing fwpath again,
++ * which Android's Wi-Fi HAL does, brought it back. Without that HAL the
++ * interface was gone for good once it had been down for a moment, as when
++ * connman starts. Stay loaded, as the module does.
+  */
+ static inline void wlan_hdd_stop_enter_lowpower(hdd_context_t *hdd_ctx)
+ {
+-	bool ready;
+-
+- 	/* Do not clean up n/w ifaces if we are in DRIVER STOP phase or else
+- 	 * DRIVER START will fail and Wi-Fi will not resume successfully
+- 	 */
+-	if (hdd_ctx && !hdd_ctx->driver_being_stopped) {
+-		ready = vos_is_load_unload_ready(__func__);
+-		if (!ready) {
+-			VOS_ASSERT(0);
+-			return;
+-		}
+-
+-		vos_load_unload_protect(__func__);
+-		kickstart_driver(false, false);
+-        vos_load_unload_unprotect(__func__);
+-	}
+ }
+ 
+ /**
+-- 
+2.34.1
+

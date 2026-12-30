@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Wed, 30 Dec 2026 01:21:01 +0400
+Subject: [PATCH 25/25] blk-cgroup: skip the root blkg when no policy is active
+
+With BLK_CGROUP but neither CFQ_GROUP_IOSCHED nor BLK_DEV_THROTTLING, no
+policy is ever active and q->root_blkg stays NULL, while I/O from a blkio
+cgroup still creates the root blkg. __blk_queue_next_rl() then returned
+its request_list, which is never initialised, and changing the I/O
+scheduler died in __blk_drain_queue(), waking up a zeroed wait queue with
+the queue lock held:
+
+  __wake_up_common+0x28/0x90
+  __blk_drain_queue+0x124/0x14c
+  blk_queue_bypass_start+0x50/0x68
+  __elevator_change+0xb4/0x164
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ block/blk-cgroup.c | 9 +++++++--
+ 1 file changed, 7 insertions(+), 2 deletions(-)
+
+diff --git a/block/blk-cgroup.c b/block/blk-cgroup.c
+index 8c4e81ac..1ac9bdfa 100644
+--- a/block/blk-cgroup.c
++++ b/block/blk-cgroup.c
+@@ -443,9 +443,14 @@ struct request_list *__blk_queue_next_rl(struct request_list *rl,
+ 		ent = &blkg->q_node;
+ 	}
+ 
+-	/* walk to the next list_head, skip root blkcg */
++	/*
++	 * Walk to the next list_head, skip root blkcg. Go by the blkcg and
++	 * not by @q->root_blkg: that is only set while a policy is active on
++	 * @q, and blkg_lookup_create() makes the root blkg without one too.
++	 */
+ 	ent = ent->next;
+-	if (ent == &q->root_blkg->q_node)
++	if (ent != &q->blkg_list &&
++	    list_entry(ent, struct blkcg_gq, q_node)->blkcg == &blkcg_root)
+ 		ent = ent->next;
+ 	if (ent == &q->blkg_list)
+ 		return NULL;
+-- 
+2.34.1
+

@@ -1,0 +1,12 @@
+[Unit]
+Description=Processor settings of the SM-T713 for normal use
+# After the UI is up, so that the start itself still runs at full speed.
+After=default-webos.target android-system.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gts28vewifi-performance.sh
+
+[Install]
+WantedBy=default-webos.target

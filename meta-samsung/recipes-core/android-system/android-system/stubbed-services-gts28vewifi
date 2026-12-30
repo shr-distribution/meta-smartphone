@@ -1,0 +1,10 @@
+# Container services stubbed out on the SM-T713 (vendor codename "gts28vewifi"), replaced by a stub that sleeps
+# (see pre-start.d/50-stub-services), so init sees them running. Init restarted each of them every five seconds,
+# with a flags_health_check each time (29 Dec 2026).
+#
+# GPS daemons: libgps.utils.so does not find set_sched_policy, see android.hardware.gnss@1.0-service.rc. The GNSS
+# HAL runs without them; whether it gets a fix is untested. TODO.
+vendor/bin/loc_launcher
+# SurfaceFlinger's settings, which nothing asks for on LuneOS. Its Android 11 seccomp list lacks calls that the
+# Android 16 libraries make, so it dies of SIGSYS.
+vendor/bin/hw/android.hardware.configstore@1.1-service

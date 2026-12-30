@@ -1,0 +1,52 @@
+From abf5ade11692b216762f4abec5d5a823dba04d24 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 19:35:16 +0400
+Subject: [PATCH] iio: st_lsm6ds3: drop the self_test_run attribute of the IIO
+ devices
+
+The handlers are those of the sensors class device, whose driver data is a
+struct lsm6ds3_data. The IIO device's is its struct iio_dev, so reading
+/sys/bus/iio/devices/iio:deviceN/self_test_run follows a wild pointer.
+sensorfw's IIO adaptor reads every attribute of the device it opens. The
+sensors class keeps its selftest file.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/iio/imu/st_lsm6ds3_core.c | 6 ------
+ 1 file changed, 6 deletions(-)
+
+diff --git a/drivers/iio/imu/st_lsm6ds3_core.c b/drivers/iio/imu/st_lsm6ds3_core.c
+index a83d8840..bda86f7a 100644
+--- a/drivers/iio/imu/st_lsm6ds3_core.c
++++ b/drivers/iio/imu/st_lsm6ds3_core.c
+@@ -2962,10 +2962,6 @@ static IIO_DEVICE_ATTR(self_test, S_IWUSR | S_IRUGO,
+ 				st_lsm6ds3_sysfs_get_selftest_status,
+ 				st_lsm6ds3_sysfs_set_selftest_status, 0);
+ 
+-static IIO_DEVICE_ATTR(self_test_run, S_IWUSR | S_IRUGO,
+-				st_lsm6ds3_sysfs_get_selftest_run,
+-				st_lsm6ds3_sysfs_set_selftest_run, 0);
+-
+ static IIO_DEVICE_ATTR(reg_dump, S_IRUGO,
+ 				st_lsm6ds3_sysfs_get_reg_dump,
+ 				NULL, 0);
+@@ -2977,7 +2973,6 @@ static struct attribute *st_lsm6ds3_accel_attributes[] = {
+ 	&iio_dev_attr_sampling_frequency.dev_attr.attr,
+ 	&iio_dev_attr_self_test_available.dev_attr.attr,
+ 	&iio_dev_attr_self_test.dev_attr.attr,
+-	&iio_dev_attr_self_test_run.dev_attr.attr,
+ 	&iio_dev_attr_reg_dump.dev_attr.attr,
+ 	NULL,
+ };
+@@ -2999,7 +2994,6 @@ static struct attribute *st_lsm6ds3_gyro_attributes[] = {
+ 	&iio_dev_attr_sampling_frequency.dev_attr.attr,
+ 	&iio_dev_attr_self_test_available.dev_attr.attr,
+ 	&iio_dev_attr_self_test.dev_attr.attr,
+-	&iio_dev_attr_self_test_run.dev_attr.attr,
+ 	NULL,
+ };
+ 
+-- 
+2.34.1
+

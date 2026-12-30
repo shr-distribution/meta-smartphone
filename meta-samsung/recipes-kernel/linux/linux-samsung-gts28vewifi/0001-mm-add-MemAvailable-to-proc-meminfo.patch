@@ -1,0 +1,146 @@
+From ff5fab67c941c6cbaa15d2ba7bd930ee983cd417 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Fri, 2 Oct 2026 12:20:09 +0200
+Subject: [PATCH 01/13] mm: add MemAvailable to /proc/meminfo
+
+LuneOS' memorymanager reads MemAvailable from /proc/meminfo to decide whether
+an app can be launched. A Linux 3.4 kernel does not print that field (later
+kernels do), so memorymanager sees no available memory, cannot reclaim any,
+closes every app and refuses the launch:
+
+  sam: [W][LunaTask][setErrCodeAndText] errorText(Failed to reclaim required
+       memory. All apps were closed)
+
+and no app or web app can be started, however much memory is free.
+
+Add si_mem_available() and print its result as MemAvailable, right after
+MemFree. It estimates what could be allocated without swapping: the free pages
+above the reserves, most of the page cache and most of the reclaimable slab.
+The calculation follows the one later kernels use; it is not a verbatim
+cherry-pick.
+
+Checked on a booted hammerhead by bind-mounting a /proc/meminfo that contains
+the field: the "Failed to reclaim required memory" error disappears and the
+launch goes on to the web app manager. The meminfo.c, page_alloc.c and mm.h
+hunks are identical in the LG hammerhead, LG mako and HP tenderloin 3.4 trees.
+
+Upstream-Status: Inappropriate [old vendor tree; follows mainline's MemAvailable, not a verbatim backport]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+The Galaxy A3 (2015) 3.10 kernel has the same gap and the same failure (8 Oct 2026);
+the change applies unchanged.
+
+(cherry picked from commit 93b783c6f32dfc72f8d1a9a8bdede13bc2af237a)
+---
+ fs/proc/meminfo.c  |  4 ++++
+ include/linux/mm.h |  1 +
+ mm/page_alloc.c    | 48 ++++++++++++++++++++++++++++++++++++++++++++++
+ 3 files changed, 53 insertions(+)
+
+diff --git a/fs/proc/meminfo.c b/fs/proc/meminfo.c
+index 5469eca3..312d839f 100644
+--- a/fs/proc/meminfo.c
++++ b/fs/proc/meminfo.c
+@@ -28,6 +28,7 @@ static int meminfo_proc_show(struct seq_file *m, void *v)
+ 	unsigned long allowed;
+ 	struct vmalloc_info vmi;
+ 	long cached;
++	long available;
+ 	unsigned long pages[NR_LRU_LISTS];
+ 	int lru;
+ 
+@@ -37,6 +38,7 @@ static int meminfo_proc_show(struct seq_file *m, void *v)
+ #define K(x) ((x) << (PAGE_SHIFT - 10))
+ 	si_meminfo(&i);
+ 	si_swapinfo(&i);
++	available = si_mem_available();
+ 	committed = percpu_counter_read_positive(&vm_committed_as);
+ 	allowed = ((totalram_pages - hugetlb_total_pages())
+ 		* sysctl_overcommit_ratio / 100) + total_swap_pages;
+@@ -57,6 +59,7 @@ static int meminfo_proc_show(struct seq_file *m, void *v)
+ 	seq_printf(m,
+ 		"MemTotal:       %8lu kB\n"
+ 		"MemFree:        %8lu kB\n"
++		"MemAvailable:   %8lu kB\n"
+ 		"Buffers:        %8lu kB\n"
+ 		"Cached:         %8lu kB\n"
+ 		"SwapCached:     %8lu kB\n"
+@@ -109,6 +112,7 @@ static int meminfo_proc_show(struct seq_file *m, void *v)
+ 		,
+ 		K(i.totalram),
+ 		K(i.freeram),
++		K(available),
+ 		K(i.bufferram),
+ 		K(cached),
+ 		K(total_swapcache_pages()),
+diff --git a/include/linux/mm.h b/include/linux/mm.h
+index a779b3be..219b0f28 100644
+--- a/include/linux/mm.h
++++ b/include/linux/mm.h
+@@ -1466,6 +1466,7 @@ extern void mem_init(void);
+ extern void __init mmap_init(void);
+ extern void show_mem(unsigned int flags);
+ extern void si_meminfo(struct sysinfo * val);
++extern long si_mem_available(void);
+ extern void si_meminfo_node(struct sysinfo *val, int nid);
+ 
+ extern __printf(3, 4)
+diff --git a/mm/page_alloc.c b/mm/page_alloc.c
+index becf933a..d9a91b0c 100644
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -3127,6 +3127,54 @@ void si_meminfo(struct sysinfo *val)
+ 	val->mem_unit = PAGE_SIZE;
+ }
+ 
++/**
++ * si_mem_available - estimate the memory available to userspace
++ *
++ * Roughly how much memory could be handed out without swapping: the free
++ * pages above the reserves, most of the page cache and most of the
++ * reclaimable slab. This is what /proc/meminfo reports as MemAvailable.
++ */
++long si_mem_available(void)
++{
++	long available;
++	unsigned long pagecache;
++	unsigned long wmark_low = 0;
++	unsigned long pages[NR_LRU_LISTS];
++	struct zone *zone;
++	int lru;
++
++	for (lru = LRU_BASE; lru < NR_LRU_LISTS; lru++)
++		pages[lru] = global_page_state(NR_LRU_BASE + lru);
++
++	for_each_zone(zone)
++		wmark_low += zone->watermark[WMARK_LOW];
++
++	/*
++	 * Free memory that can be allocated without dipping into the reserves.
++	 */
++	available = global_page_state(NR_FREE_PAGES) - totalreserve_pages;
++
++	/*
++	 * Not all of the page cache can be dropped without the system starting
++	 * to swap. Assume at least half of it, or the low watermark worth,
++	 * has to stay.
++	 */
++	pagecache = pages[LRU_ACTIVE_FILE] + pages[LRU_INACTIVE_FILE];
++	pagecache -= min(pagecache / 2, wmark_low);
++	available += pagecache;
++
++	/*
++	 * Some of the reclaimable slab is in use and cannot be freed. Cap that
++	 * estimate at the low watermark.
++	 */
++	available += global_page_state(NR_SLAB_RECLAIMABLE) -
++		     min(global_page_state(NR_SLAB_RECLAIMABLE) / 2, wmark_low);
++
++	if (available < 0)
++		available = 0;
++	return available;
++}
++
+ EXPORT_SYMBOL(si_meminfo);
+ 
+ #ifdef CONFIG_NUMA

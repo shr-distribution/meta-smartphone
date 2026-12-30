@@ -1,0 +1,178 @@
+From 834491b419387d420f753cea60c116d1291f4a23 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sat, 26 Dec 2026 16:20:56 +0100
+Subject: [PATCH 03/13] pty: open a ptmx outside devpts on the devpts beside it
+
+The Android 17 container of Waydroid has its own devpts on /dev/pts and a
+plain device node as /dev/ptmx, as every kernel since 4.7 allows: the node
+then belongs to the devpts mounted on "pts" next to it. Here it opened the
+initial devpts, whose slaves the container does not see, so logwrap could
+not open its pty, linkerconfig never ran and no service found its
+libraries.
+
+Look the directory up like 4.7 does. A ptmx with no devpts beside it opens
+the initial one, as before. Taken over from the m6t/3.18/gsi branch
+(bb58cb174); this tree keeps the ptmx inode in the master's driver_data and
+releases the index there, as 3.18 does.
+
+Upstream-Status: Inappropriate [old vendor tree; follows Linux 4.7's behaviour]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ drivers/tty/pty.c         | 18 ++++++++++-----
+ fs/devpts/inode.c         | 46 +++++++++++++++++++++++++++++++++++++++
+ include/linux/devpts_fs.h |  5 +++++
+ 3 files changed, 64 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/tty/pty.c b/drivers/tty/pty.c
+index e58e0d8b..beec36a4 100644
+--- a/drivers/tty/pty.c
++++ b/drivers/tty/pty.c
+@@ -22,6 +22,7 @@
+ #include <linux/uaccess.h>
+ #include <linux/bitops.h>
+ #include <linux/devpts_fs.h>
++#include <linux/path.h>
+ #include <linux/slab.h>
+ #include <linux/mutex.h>
+ 
+@@ -683,6 +684,8 @@ static int ptmx_open(struct inode *inode, struct file *filp)
+ {
+ 	struct tty_struct *tty;
+ 	struct inode *slave_inode;
++	struct inode *ptmx;
++	struct path pts;
+ 	int retval;
+ 	int index;
+ 
+@@ -695,9 +698,11 @@ static int ptmx_open(struct inode *inode, struct file *filp)
+ 	if (retval)
+ 		return retval;
+ 
++	ptmx = devpts_get_ptmx(filp, &pts);
++
+ 	/* find a device that is not in use. */
+ 	mutex_lock(&devpts_mutex);
+-	index = devpts_new_index(inode);
++	index = devpts_new_index(ptmx);
+ 	if (index < 0) {
+ 		retval = index;
+ 		mutex_unlock(&devpts_mutex);
+@@ -719,7 +724,7 @@ static int ptmx_open(struct inode *inode, struct file *filp)
+ 	mutex_unlock(&tty_mutex);
+ 
+ 	set_bit(TTY_PTY_LOCK, &tty->flags); /* LOCK THE SLAVE */
+-	tty->driver_data = inode;
++	tty->driver_data = ptmx;
+ 
+ 	/*
+ 	 * In the case where all references to ptmx inode are dropped and we
+@@ -731,11 +736,11 @@ static int ptmx_open(struct inode *inode, struct file *filp)
+ 	 * destroyed (devpts instance unmounted), before /dev/tty is closed and
+ 	 * on its release devpts_kill_index is called.
+ 	 */
+-	devpts_add_ref(inode);
++	devpts_add_ref(ptmx);
+ 
+ 	tty_add_file(tty, filp);
+ 
+-	slave_inode = devpts_pty_new(inode,
++	slave_inode = devpts_pty_new(ptmx,
+ 			MKDEV(UNIX98_PTY_SLAVE_MAJOR, index), index,
+ 			tty->link);
+ 	if (IS_ERR(slave_inode)) {
+@@ -749,15 +754,18 @@ static int ptmx_open(struct inode *inode, struct file *filp)
+ 		goto err_release;
+ 
+ 	tty_unlock(tty);
++	path_put(&pts);
+ 	return 0;
+ err_release:
+ 	tty_unlock(tty);
+ 	tty_release(inode, filp);
++	path_put(&pts);
+ 	return retval;
+ out:
+ 	mutex_unlock(&tty_mutex);
+-	devpts_kill_index(inode, index);
++	devpts_kill_index(ptmx, index);
+ err_file:
++	path_put(&pts);
+ 	tty_free_file(filp);
+ 	return retval;
+ }
+diff --git a/fs/devpts/inode.c b/fs/devpts/inode.c
+index 91ea0e9a..86e846f5 100644
+--- a/fs/devpts/inode.c
++++ b/fs/devpts/inode.c
+@@ -565,6 +565,52 @@ void devpts_kill_index(struct inode *ptmx_inode, int idx)
+ 	mutex_unlock(&allocated_ptys_lock);
+ }
+ 
++/**
++ * devpts_get_ptmx -- find the ptmx node a pty is opened with
++ * @filp: the opened ptmx node
++ * @pts: set to the devpts the pty goes in, to be released with path_put()
++ *
++ * A ptmx node outside devpts stands for the one in the devpts mounted on "pts"
++ * next to it, as from Linux 4.7 on, so that a container with a devpts of its
++ * own can have a plain /dev/ptmx. Without one, it is the initial devpts.
++ */
++struct inode *devpts_get_ptmx(struct file *filp, struct path *pts)
++{
++	struct inode *inode = file_inode(filp);
++#ifdef CONFIG_DEVPTS_MULTIPLE_INSTANCES
++	struct path path = filp->f_path;
++	struct dentry *parent;
++	int err;
++#endif
++
++	pts->mnt = NULL;
++	pts->dentry = NULL;
++#ifdef CONFIG_DEVPTS_MULTIPLE_INSTANCES
++	if (inode->i_sb->s_magic == DEVPTS_SUPER_MAGIC)
++		return inode;
++
++	/* The node itself may be bind-mounted into place */
++	path_get(&path);
++	while (path.dentry == path.mnt->mnt_root && follow_up(&path))
++		;
++	parent = dget_parent(path.dentry);
++	err = vfs_path_lookup(parent, path.mnt, "pts", 0, pts);
++	dput(parent);
++	path_put(&path);
++	if (err) {
++		pts->mnt = NULL;
++		pts->dentry = NULL;
++		return inode;
++	}
++
++	if (pts->dentry == pts->mnt->mnt_root &&
++	    pts->mnt->mnt_sb->s_magic == DEVPTS_SUPER_MAGIC &&
++	    DEVPTS_SB(pts->mnt->mnt_sb)->ptmx_dentry)
++		return DEVPTS_SB(pts->mnt->mnt_sb)->ptmx_dentry->d_inode;
++#endif
++	return inode;
++}
++
+ /*
+  * pty code needs to hold extra references in case of last /dev/tty close
+  */
+diff --git a/include/linux/devpts_fs.h b/include/linux/devpts_fs.h
+index e0ee0b30..0d57301a 100644
+--- a/include/linux/devpts_fs.h
++++ b/include/linux/devpts_fs.h
+@@ -15,8 +15,13 @@
+ 
+ #include <linux/errno.h>
+ 
++struct file;
++struct path;
++
+ #ifdef CONFIG_UNIX98_PTYS
+ 
++/* the ptmx node of the devpts to use for an opened one */
++struct inode *devpts_get_ptmx(struct file *filp, struct path *pts);
+ int devpts_new_index(struct inode *ptmx_inode);
+ void devpts_kill_index(struct inode *ptmx_inode, int idx);
+ void devpts_add_ref(struct inode *ptmx_inode);

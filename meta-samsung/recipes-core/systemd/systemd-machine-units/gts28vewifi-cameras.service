@@ -1,0 +1,12 @@
+[Unit]
+Description=List the cameras of the SM-T713 once Android has them
+After=com.webos.service.camera.service android-system.service default-webos.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/gts28vewifi-cameras.sh
+TimeoutStartSec=180
+
+[Install]
+WantedBy=default-webos.target
