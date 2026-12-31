@@ -152,6 +152,7 @@ SRC_URI:append:gts28vewifi = " \
     file://gts28vewifi-cameras.service \
     file://gts28vewifi-mdns.sh \
     file://gts28vewifi-mdns.service \
+    file://gts28vewifi-avahi-paused.conf \
     file://gts28vewifi-microphone.sh \
     file://gts28vewifi-microphone.service \
     file://90-gts28vewifi-alsa-restore.rules \
@@ -176,6 +177,12 @@ do_install:append:gts28vewifi() {
     # The media APEXes on the host, for gst-droid (the camera app); see the file.
     install -m 0644 ${UNPACKDIR}/gts28vewifi-android-host-apexes ${D}${sysconfdir}/android-host-apexes
 
+    # mDNS pauses while the display is off, see gts28vewifi-mdns.sh.
+    for u in service socket; do
+        install -d ${D}${systemd_unitdir}/system/avahi-daemon.$u.d
+        install -m 0644 ${UNPACKDIR}/gts28vewifi-avahi-paused.conf ${D}${systemd_unitdir}/system/avahi-daemon.$u.d/50-gts28vewifi-paused.conf
+    done
+
     # No PC defaults for the sound chip; see the file.
     install -d ${D}${sysconfdir}/udev/rules.d
     install -m 0644 ${UNPACKDIR}/90-gts28vewifi-alsa-restore.rules ${D}${sysconfdir}/udev/rules.d/90-alsa-restore.rules
@@ -187,5 +194,5 @@ do_install:append:gts28vewifi() {
     done
 }
 
-FILES:${PN}:append:gts28vewifi = " ${systemd_unitdir}/system/sensorfwd.service.d ${systemd_unitdir}/system/android-system.service.d ${sysconfdir}/sensorfw ${sysconfdir}/webruntime/no-low-4gb-reservation ${sysconfdir}/android-host-apexes ${sysconfdir}/udev/rules.d/90-alsa-restore.rules ${libexecdir}"
+FILES:${PN}:append:gts28vewifi = " ${systemd_unitdir}/system/avahi-daemon.service.d ${systemd_unitdir}/system/avahi-daemon.socket.d ${systemd_unitdir}/system/sensorfwd.service.d ${systemd_unitdir}/system/android-system.service.d ${sysconfdir}/sensorfw ${sysconfdir}/webruntime/no-low-4gb-reservation ${sysconfdir}/android-host-apexes ${sysconfdir}/udev/rules.d/90-alsa-restore.rules ${libexecdir}"
 SYSTEMD_SERVICE:${PN}:append:gts28vewifi = " gts28vewifi-wlan.service gts28vewifi-performance.service gts28vewifi-cameras.service gts28vewifi-mdns.service gts28vewifi-microphone.service"
