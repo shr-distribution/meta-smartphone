@@ -21,7 +21,7 @@ The SM-T813 (`gts210vewifi`) and the LTE models are other devices: do not instal
 | Hardware keys and their lights | work |
 | Video decoding and encoding on the chip | work with a 720p H.264 test in GStreamer; not tried in the video app |
 | Accelerometer, light sensor | work |
-| Glance (always-on display) | works; battery use not measured |
+| Glance (always-on display) | off (`deviceinfo_low_power_display="false"`): shows on USB power, but on battery the second DSI link never finishes a frame after the first suspend, and mdss panics within two minutes (2 of 2 runs, 31 Dec 2026). A night without it: 98 suspends, no fault |
 | Compass | gives values; direction not checked |
 | Suspend | works: 100 % to 92 % in 8 1/4 h with the screen off |
 | GPS | receiver runs; **no position yet**. Tried indoors only, one satellite at most |
