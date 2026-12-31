@@ -54,6 +54,6 @@ deviceinfo_keypad_backlight_path="/sys/class/sec/sec_touchkey"
 deviceinfo_camera_back_rotation="0"
 deviceinfo_camera_front_rotation="0"
 
-# No glance (always-on display) for now. After the first suspend with it the second half of the panel never finishes a
-# frame, and the display driver stops the kernel within two minutes: see gts28vewifi-STATUS.md.
-deviceinfo_low_power_display="false"
+# The glance (always-on display). The panel is AMOLED and command mode. Needs kernel patches 0028 and 0029: without them
+# the panel gets no frames after a suspend with it.
+deviceinfo_low_power_display="true"

@@ -1,0 +1,69 @@
+From 42543d135d6ac451da1f01cf2d801bfb06cae254 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Thu, 31 Dec 2026 13:20:00 +0400
+Subject: [PATCH] msm: mdss: restore pingpong split after a power collapse
+
+With pingpong split one control path feeds both DSI controllers. When the
+MDSS power domain was switched off with the panel left on, as in a system
+suspend from a low power (always-on) mode, mdss_mdp_ctl_restore() only
+restored the split of two control paths. The second interface stayed
+deselected in DISP_INTF_SEL, the destination split stayed off and the slave
+pingpong block had no tear check configuration.
+
+On the SM-T713 the first frame after such a suspend went to DSI0 only. DSI1
+waited for a frame that never came: "mdss_dsi_cmd_mdp_busy: timeout error",
+then a panic from the xlog handler or a frozen picture. The registers after
+the timeout had DISP_INTF_SEL at 0x100 and SPLIT_DISPLAY_EN at 0.
+
+Restore these as mdss_mdp_ctl_start() sets them up.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/video/msm/mdss/mdss_mdp_ctl.c      | 6 ++++++
+ drivers/video/msm/mdss/mdss_mdp_intf_cmd.c | 4 +++-
+ 2 files changed, 9 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/video/msm/mdss/mdss_mdp_ctl.c b/drivers/video/msm/mdss/mdss_mdp_ctl.c
+index 2917ccbd..76e51238 100644
+--- a/drivers/video/msm/mdss/mdss_mdp_ctl.c
++++ b/drivers/video/msm/mdss/mdss_mdp_ctl.c
+@@ -2791,6 +2791,9 @@ static void mdss_mdp_ctl_restore_sub(struct mdss_mdp_ctl *ctl)
+ 	temp = readl_relaxed(ctl->mdata->mdp_base +
+ 		MDSS_MDP_REG_DISP_INTF_SEL);
+ 	temp |= (ctl->intf_type << ((ctl->intf_num - MDSS_MDP_INTF0) * 8));
++	if (is_pingpong_split(ctl->mfd))
++		temp |= (ctl->intf_type << (ctl->intf_num * 8));
++
+ 	writel_relaxed(temp, ctl->mdata->mdp_base +
+ 		MDSS_MDP_REG_DISP_INTF_SEL);
+ 	mdss_mdp_pp_resume(ctl, ctl->mixer_left->num);
+@@ -2824,6 +2827,9 @@ void mdss_mdp_ctl_restore(void)
+ 		if (sctl) {
+ 			mdss_mdp_ctl_restore_sub(sctl);
+ 			mdss_mdp_ctl_split_display_enable(1, ctl, sctl);
++		} else if (is_pingpong_split(ctl->mfd)) {
++			ctl->slave_intf_num = ctl->intf_num + 1;
++			mdss_mdp_ctl_pp_split_display_enable(true, ctl);
+ 		}
+ 		if (ctl->ops.restore_fnc)
+ 			ctl->ops.restore_fnc(ctl);
+diff --git a/drivers/video/msm/mdss/mdss_mdp_intf_cmd.c b/drivers/video/msm/mdss/mdss_mdp_intf_cmd.c
+index d0767a21..91d30264 100644
+--- a/drivers/video/msm/mdss/mdss_mdp_intf_cmd.c
++++ b/drivers/video/msm/mdss/mdss_mdp_intf_cmd.c
+@@ -1158,7 +1158,9 @@ int mdss_mdp_cmd_restore(struct mdss_mdp_ctl *ctl)
+ {
+ 	pr_debug("%s: called for ctl%d\n", __func__, ctl->num);
+ 	mdss_mdp_clk_ctrl(MDP_BLOCK_POWER_ON);
+-	if (mdss_mdp_cmd_tearcheck_setup(ctl->intf_ctx[MASTER_CTX]))
++	if (mdss_mdp_cmd_tearcheck_setup(ctl->intf_ctx[MASTER_CTX]) ||
++	    (is_pingpong_split(ctl->mfd) && ctl->intf_ctx[SLAVE_CTX] &&
++	     mdss_mdp_cmd_tearcheck_setup(ctl->intf_ctx[SLAVE_CTX])))
+ 		pr_warn("%s: tearcheck setup failed\n", __func__);
+ 	else
+ 		mdss_mdp_tearcheck_enable(ctl, true);
+-- 
+2.34.1
+

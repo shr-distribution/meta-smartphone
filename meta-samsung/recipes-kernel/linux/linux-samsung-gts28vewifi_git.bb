@@ -81,6 +81,8 @@ SRC_URI = "git://github.com/ttabouch12/android_kernel_samsung_msm8976.git;branch
            file://0025-blk-cgroup-skip-the-root-blkg-when-no-policy-is-acti.patch \
            file://0026-fingerprint-vfs7xxx-look-the-HAL-up-in-its-own-PID-n.patch \
            file://0027-binfmt_elf-fix-calculations-for-bss-padding.patch \
+           file://0028-msm-mdss-restore-pingpong-split-after-a-power-collap.patch \
+           file://0029-msm-mdss-dsi-set-the-PHY-regulator-up-again-when-it-.patch \
            file://luneos.cfg \
            "
 
