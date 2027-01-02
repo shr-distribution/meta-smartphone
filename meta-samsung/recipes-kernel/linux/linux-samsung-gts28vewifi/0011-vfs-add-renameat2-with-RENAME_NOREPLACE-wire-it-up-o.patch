@@ -1,0 +1,126 @@
+From 350707ba62c4e3b46eb1280568a28dfcc6e4b5a6 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Sun, 27 Dec 2026 20:10:15 +0400
+Subject: [PATCH 11/13] vfs: add renameat2() with RENAME_NOREPLACE, wire it up
+ on arm64
+
+Android 16's bionic renames through renameat2 with no fallback. The check sits under lock_rename(); other flags return EINVAL.
+
+Upstream-Status: Inappropriate [old vendor tree; only part of mainline's renameat2]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ arch/arm64/include/asm/unistd32.h |  4 ++--
+ fs/namei.c                        | 18 ++++++++++++++++--
+ include/linux/syscalls.h          |  3 +++
+ include/uapi/asm-generic/unistd.h |  4 ++--
+ include/uapi/linux/fs.h           |  2 ++
+ 5 files changed, 25 insertions(+), 6 deletions(-)
+
+diff --git a/arch/arm64/include/asm/unistd32.h b/arch/arm64/include/asm/unistd32.h
+index d13fe81b..13c482b1 100644
+--- a/arch/arm64/include/asm/unistd32.h
++++ b/arch/arm64/include/asm/unistd32.h
+@@ -785,8 +785,8 @@ __SYSCALL(__NR_finit_module, sys_finit_module)
+ __SYSCALL(__NR_sys_sched_setattr, sys_sched_setattr)
+ #define __NR_sys_sched_getattr 381
+ __SYSCALL(__NR_sys_sched_getattr, sys_sched_getattr)
+-/* #define __NR_renameat2 382 */
+-__SYSCALL(382, sys_ni_syscall)
++#define __NR_renameat2 382
++__SYSCALL(__NR_renameat2, sys_renameat2)
+ #define __NR_seccomp 383
+ __SYSCALL(__NR_seccomp, sys_seccomp)
+ #define __NR_getrandom 384
+diff --git a/fs/namei.c b/fs/namei.c
+index 06769de2..ad67a871 100644
+--- a/fs/namei.c
++++ b/fs/namei.c
+@@ -3986,8 +3986,8 @@ int vfs_rename(struct inode *old_dir, struct dentry *old_dentry,
+ }
+ EXPORT_SYMBOL(vfs_rename);
+ 
+-SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
+-		int, newdfd, const char __user *, newname)
++SYSCALL_DEFINE5(renameat2, int, olddfd, const char __user *, oldname,
++		int, newdfd, const char __user *, newname, unsigned int, flags)
+ {
+ 	struct dentry *old_dir, *new_dir;
+ 	struct dentry *old_dentry, *new_dentry;
+@@ -3998,6 +3998,11 @@ SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
+ 	unsigned int lookup_flags = 0;
+ 	bool should_retry = false;
+ 	int error;
++
++	/* RENAME_EXCHANGE and RENAME_WHITEOUT need filesystem support */
++	if (flags & ~RENAME_NOREPLACE)
++		return -EINVAL;
++
+ retry:
+ 	from = user_path_parent(olddfd, oldname, &oldnd, lookup_flags);
+ 	if (IS_ERR(from)) {
+@@ -4058,6 +4063,9 @@ retry:
+ 	error = PTR_ERR(new_dentry);
+ 	if (IS_ERR(new_dentry))
+ 		goto exit4;
++	error = -EEXIST;
++	if ((flags & RENAME_NOREPLACE) && new_dentry->d_inode)
++		goto exit5;
+ 	/* target should not be an ancestor of source */
+ 	error = -ENOTEMPTY;
+ 	if (new_dentry == trap)
+@@ -4093,6 +4101,12 @@ exit:
+ 	return error;
+ }
+ 
++SYSCALL_DEFINE4(renameat, int, olddfd, const char __user *, oldname,
++		int, newdfd, const char __user *, newname)
++{
++	return sys_renameat2(olddfd, oldname, newdfd, newname, 0);
++}
++
+ SYSCALL_DEFINE2(rename, const char __user *, oldname, const char __user *, newname)
+ {
+ 	return sys_renameat(AT_FDCWD, oldname, AT_FDCWD, newname);
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index b028f647..a0780080 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -757,6 +757,9 @@ asmlinkage long sys_symlinkat(const char __user * oldname,
+ 			      int newdfd, const char __user * newname);
+ asmlinkage long sys_linkat(int olddfd, const char __user *oldname,
+ 			   int newdfd, const char __user *newname, int flags);
++asmlinkage long sys_renameat2(int olddfd, const char __user *oldname,
++			      int newdfd, const char __user *newname,
++			      unsigned int flags);
+ asmlinkage long sys_renameat(int olddfd, const char __user * oldname,
+ 			     int newdfd, const char __user * newname);
+ asmlinkage long sys_futimesat(int dfd, const char __user *filename,
+diff --git a/include/uapi/asm-generic/unistd.h b/include/uapi/asm-generic/unistd.h
+index 9ecbd6f7..32927998 100644
+--- a/include/uapi/asm-generic/unistd.h
++++ b/include/uapi/asm-generic/unistd.h
+@@ -698,9 +698,9 @@ __SYSCALL(__NR_finit_module, sys_finit_module)
+ __SYSCALL(__NR_sched_setattr, sys_sched_setattr)
+  * #define __NR_sched_getattr 275
+ __SYSCALL(__NR_sched_getattr, sys_sched_getattr)
+- * #define __NR_renameat2 276
+-__SYSCALL(__NR_renameat2, sys_renameat2)
+  */
++#define __NR_renameat2 276
++__SYSCALL(__NR_renameat2, sys_renameat2)
+ #define __NR_seccomp 277
+ __SYSCALL(__NR_seccomp, sys_seccomp)
+ #define __NR_getrandom 278
+diff --git a/include/uapi/linux/fs.h b/include/uapi/linux/fs.h
+index 7cad34a6..8599b283 100644
+--- a/include/uapi/linux/fs.h
++++ b/include/uapi/linux/fs.h
+@@ -28,6 +28,8 @@
+ #define BLOCK_SIZE_BITS 10
+ #define BLOCK_SIZE (1<<BLOCK_SIZE_BITS)
+ 
++#define RENAME_NOREPLACE	(1 << 0)	/* Don't overwrite target */
++
+ #define SEEK_SET	0	/* seek relative to beginning of file */
+ #define SEEK_CUR	1	/* seek relative to current file position */
+ #define SEEK_END	2	/* seek relative to end of file */

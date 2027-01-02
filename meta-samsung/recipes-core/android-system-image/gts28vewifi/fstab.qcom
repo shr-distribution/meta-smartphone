@@ -1,0 +1,12 @@
+# halium-legacy-vendor moves the mount points the GSI does not have into the vendor image, so the modem
+# partition (it holds the audio DSP's firmware) and dsp are named by their new paths here; at the old
+# ones mount-android.sh cannot create a directory and skips them.
+# LuneOS on the SM-T713: only what the vendor's daemons read. userdata, cache and zram are the host's.
+# /efs holds data unique to the tablet (Bluetooth and Wi-Fi addresses): read-only, no journal
+# replay, never checked. The LineageOS fstab has it read-write with errors=panic and "check", and
+# userdata "formattable".
+/dev/block/bootdevice/by-name/apnhlos  /firmware        vfat  ro,shortname=lower,dmask=222,fmask=333,context=u:object_r:firmware_file:s0  wait
+/dev/block/bootdevice/by-name/modem    /vendor/firmware-modem  vfat  ro,shortname=lower,dmask=222,fmask=333,context=u:object_r:firmware_file:s0  wait
+/dev/block/bootdevice/by-name/dsp      /vendor/dsp             ext4  ro,nosuid,nodev  wait
+/dev/block/bootdevice/by-name/persist  /persist         ext4  nosuid,nodev,barrier=1  wait
+/dev/block/bootdevice/by-name/efs      /efs             ext4  ro,noload,nosuid,nodev  wait

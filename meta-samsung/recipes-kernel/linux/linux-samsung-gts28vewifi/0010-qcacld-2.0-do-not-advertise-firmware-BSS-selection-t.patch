@@ -1,0 +1,57 @@
+From 3f54d91f7f6d5877eda9aeaec0b8c348dc6baa14 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sun, 11 Oct 2026 06:12:26 +0200
+Subject: [PATCH 10/13] qcacld-2.0: do not advertise firmware BSS selection to
+ user space
+
+LuneOS connects through connman, which sets ieee80211w=1 (MFP optional) on
+every PSK network. wpa_supplicant then puts MFPC in its RSN IE, and it turns
+"optional" into "required" for an AP that advertises MFPC only when the
+driver does not select the BSS itself. qcacld sets
+WIPHY_FLAG_SUPPORTS_FW_ROAM whenever FastRoam/ESE/11r is enabled in the ini
+(the Nexus 5X ini enables them), nl80211 reports NL80211_ATTR_ROAM_SUPPORT,
+and wpa_supplicant leaves the request at "optional". A 3.10 kernel has no
+MFP_OPTIONAL to pass, so NL80211_ATTR_USE_MFP is never sent.
+
+The driver then sees an MFP-capable RSN IE with MFP not enabled, and
+csrIsPMFCapabilitiesInRSNMatch() drops every AP that advertises MFPC. Each
+connect to such an AP fails after its own scan for the SSID:
+"connection failed with <bssid> result:70 and Status:9"
+(eCSR_ROAM_RESULT_SCAN_FOR_SSID_FAILURE), CTRL-EVENT-ASSOC-REJECT.
+
+Stop setting the flag. It only informs user space; firmware roaming does not
+depend on it, and the only other user is NL80211_ATTR_BG_SCAN_PERIOD, which
+nothing on LuneOS sets. wpa_supplicant now requires MFP for MFPC APs, so the
+filter matches, and leaves APs without MFPC as before.
+
+Upstream-Status: Inappropriate [out-of-tree vendor driver]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ .../qcacld-2.0/CORE/HDD/src/wlan_hdd_cfg80211.c     | 13 ++++++++++++-
+ 1 file changed, 12 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_cfg80211.c b/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_cfg80211.c
+index 4c66a453..33f62c1a 100644
+--- a/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_cfg80211.c
++++ b/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_cfg80211.c
+@@ -10999,7 +10999,18 @@ int wlan_hdd_cfg80211_init(struct device *dev,
+ #endif
+     )
+     {
+-        wiphy->flags |= WIPHY_FLAG_SUPPORTS_FW_ROAM;
++        /*
++         * Do not advertise WIPHY_FLAG_SUPPORTS_FW_ROAM. It only tells user
++         * space (NL80211_ATTR_ROAM_SUPPORT) that the driver selects the BSS,
++         * and roaming in firmware works without it. With the flag set,
++         * wpa_supplicant never turns ieee80211w=1 ("optional", which connman
++         * sets on every PSK network) into MFP required for an AP that
++         * advertises MFPC, and a 3.10 kernel has no MFP_OPTIONAL to pass
++         * instead. The driver then sees an MFP-capable RSN IE with MFP not
++         * enabled, csrIsPMFCapabilitiesInRSNMatch() rejects every
++         * MFP-capable AP, and the connect ends in
++         * eCSR_ROAM_RESULT_SCAN_FOR_SSID_FAILURE.
++         */
+     }
+ #endif
+ #ifdef FEATURE_WLAN_TDLS

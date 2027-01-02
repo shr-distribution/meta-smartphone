@@ -1,0 +1,34 @@
+From 17b242bf259ea69dc0c641bf61f436f9f0957077 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 18:55:02 +0400
+Subject: [PATCH 16/16] power_supply: do not tie a failed property to the
+ device in the log
+
+dev_err() adds the device to the record, and journald then reads the uevent
+file of that device, which reads the failing property again and logs the next
+error. Log it without the device, and rate limited.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/power/power_supply_sysfs.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/power/power_supply_sysfs.c b/drivers/power/power_supply_sysfs.c
+index 3015b3fa..b0866066 100644
+--- a/drivers/power/power_supply_sysfs.c
++++ b/drivers/power/power_supply_sysfs.c
+@@ -88,8 +88,8 @@ static ssize_t power_supply_show_property(struct device *dev,
+ 			dev_dbg(dev, "driver has no data for `%s' property\n",
+ 				attr->attr.name);
+ 		else if (ret != -ENODEV)
+-			dev_err(dev, "driver failed to report `%s' property: %zd\n",
+-				attr->attr.name, ret);
++			pr_err_ratelimited("power_supply %s: driver failed to report `%s' property: %zd\n",
++				dev_name(dev), attr->attr.name, ret);
+ 		return ret;
+ 	}
+ 
+-- 
+2.34.1
+

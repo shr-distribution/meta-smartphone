@@ -1,0 +1,37 @@
+From 8e6099aedc0d408133aa26fb0c82b85a4fa9d5f4 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Wed, 7 Oct 2026 10:19:50 +0200
+Subject: [PATCH 09/13] qcacld-2.0: drop -Werror from the Kbuild
+
+LineageOS builds this tree with an Android prebuilt toolchain. Built with
+OpenEmbedded's aarch64 cross GCC 15.3, the driver stops on diagnostics that
+compiler adds and the old one did not have: -Waddress ("the comparison will
+always evaluate as 'true' for the address of ... will never be NULL"),
+-Wenum-int-mismatch (HIFSend, HIFDiagReadMem and friends), -Warray-parameter,
+-Wdangling-pointer, -Wformat-overflow and -Wheader-guard, in about twenty
+files.
+
+Only the unconditional -Werror of this driver goes. The warnings are still
+printed, and the -Werror=<specific> flags of the top-level Makefile stay.
+The same was done for the qcacld-3.0 trees of other LuneOS ports.
+
+Upstream-Status: Inappropriate [old vendor tree, GCC 15 build]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ drivers/net/wireless/qcacld-2.0/Kbuild | 1 -
+ 1 file changed, 1 deletion(-)
+
+diff --git a/drivers/net/wireless/qcacld-2.0/Kbuild b/drivers/net/wireless/qcacld-2.0/Kbuild
+index 1508a254..6d2512b3 100644
+--- a/drivers/net/wireless/qcacld-2.0/Kbuild
++++ b/drivers/net/wireless/qcacld-2.0/Kbuild
+@@ -910,7 +910,6 @@ CDEFINES :=	-DANI_LITTLE_BYTE_ENDIAN \
+ 		-DWLAN_PERF \
+ 		-DPTT_SOCK_SVC_ENABLE \
+ 		-Wall\
+-		-Werror\
+ 		-D__linux__ \
+ 		-DHAL_SELF_STA_PER_BSS=1 \
+ 		-DWLAN_FEATURE_VOWIFI_11R \

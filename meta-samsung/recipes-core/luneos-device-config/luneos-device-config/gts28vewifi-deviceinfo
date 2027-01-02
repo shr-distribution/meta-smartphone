@@ -1,0 +1,62 @@
+# Tier 1 adaptation for the Samsung Galaxy Tab S2 8.0 Wi-Fi (SM-T713, machine gts28vewifi).
+# In use on the tablet since 29 Dec 2026; lines marked TODO or UNVERIFIED have not been checked one by one.
+#
+# The directory name has to be the vendor's ro.product.vendor.device. LineageOS sets PRODUCT_DEVICE
+# to gts28vewifi. TODO(verify): on the vendor image that is finally used.
+
+# 1536x2048, 122x163 mm, native portrait; the Synaptics touchscreen reports the same coordinates
+# (synaptics,max_coords = <1536 2048>).
+# TODO(verify): the orientation on the running tablet.
+deviceinfo_compositor_geometry="1536x2048+0+0r0s1"
+deviceinfo_display_dpi="320"
+deviceinfo_tablet_ui="true"
+
+# Display scaling for web apps. Left undeclared, the generator derives a ratio for a phone sized viewport of 450 CSS px:
+# 1536 / 450 = 3.41, and every web app came out hugely zoomed (user, 30 Dec 2026). 2.0 gives them 768x1024, exactly
+# the TouchPad's viewport, which the Enyo apps were made for.
+deviceinfo_device_pixel_ratio="2.0"
+
+# Adreno 510.
+deviceinfo_hardware_egl="adreno"
+
+# Do not let the compositor open the hwcomposer HAL a second time (needed on sm-t220 and sm-t520).
+# UNVERIFIED on this tablet.
+deviceinfo_force_hwc2="1"
+
+# Wi-Fi model, no modem.
+deviceinfo_modem="false"
+
+# From LineageOS' power_profile.xml (battery.capacity).
+deviceinfo_battery_full_capacity_mah="4000"
+deviceinfo_battery_design_capacity_mah="4000"
+# The vendor Wi-Fi HAL and its daemons would take wlan0 from connman (found on the SM-T520).
+# vendor_flash_recovery overwrites the recovery partition; the image recipe removes it as well.
+# start_hci_filter (wcnss_filter) is for libbt-vendor to start, once the Bluetooth firmware is loaded. Started at
+# boot it read the same UART during the load, and bluebinder timed out (29 Dec 2026; the same on bullhead).
+# perfd serves Android's power HAL, which does not run. It cannot make its socket, and init restarted it every 5 s.
+deviceinfo_android_skip_services="vendor.wifi_hal_legacy wpa_supplicant hostapd vendor_flash_recovery start_hci_filter perfd"
+
+# Waydroid needs binder nodes of its own, and this 3.10 kernel has no binderfs and does not name any. Its container
+# cannot start; waiting for binderfs only held up the end of the boot by 60 s.
+deviceinfo_waydroid_disabled="true"
+
+# The Home button and the touch keys for recent apps and back below the screen. LuneOS leaves such keys alone unless
+# the device names them. The labels offer them in Settings > Buttons. Recent apps is Key_Menu: the kernel reports
+# KEY_APPSELECT (patch 0021), which the key map turns into that.
+deviceinfo_key_actions="Key_HomePage=shell.launcher|hold=none|label=Home button;Key_Menu=shell.launcher|hold=none|label=Recent apps key;Key_Back=shell.back|hold=none|label=Back key"
+
+# The lights of the two touch keys, on and off with the screen as a keyboard's would be.
+deviceinfo_keypad_backlight_path="/sys/class/sec/sec_touchkey"
+
+# The Camera app takes 270 on tablets for cameras without a known mounting, but the HAL here gives the right one
+# (back 90, front 270) and gst-droid tags the frames with it. The viewfinders came out a quarter turn off, one each
+# way, and the photos upright (user, 30 Dec 2026). 0 means no further turn, as on n2awifi.
+deviceinfo_camera_back_rotation="0"
+deviceinfo_camera_front_rotation="0"
+
+# The glance (always-on display). The panel is AMOLED and command mode. Needs kernel patches 0028 and 0029: without them
+# the panel gets no frames after a suspend with it.
+deviceinfo_low_power_display="true"
+
+# CM3323 behind the front glass: it read 18-19 lux where a light meter app gave 245.
+deviceinfo_als_calibration="13"

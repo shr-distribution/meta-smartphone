@@ -1,0 +1,64 @@
+From d93447b949d737f628c68181b0640344f20d27fb Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Thu, 31 Dec 2026 13:55:59 +0400
+Subject: [PATCH] msm: mdss: dsi: set the PHY regulator up again when it was
+ reset
+
+In split DSI the PHY regulator is shared, and it is not configured again
+while the other controller has it enabled. When the MDSS power domain is
+switched off with the panel left on, as in a system suspend from a low
+power (always-on) mode, both controllers keep it marked as enabled while its
+registers go back to their reset values. The controllers then report every
+frame as sent, but the panel gets nothing and keeps its old picture.
+
+On the SM-T713 the registers read 0 6 4 0 0 after such a suspend instead of
+the configured 7 9 3 0 20. Check them when the PHY is initialised and set the
+regulator up when they were reset.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/video/msm/mdss/msm_mdss_io_8974.c | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/video/msm/mdss/msm_mdss_io_8974.c b/drivers/video/msm/mdss/msm_mdss_io_8974.c
+index 9b0a61a5..039526d3 100644
+--- a/drivers/video/msm/mdss/msm_mdss_io_8974.c
++++ b/drivers/video/msm/mdss/msm_mdss_io_8974.c
+@@ -357,6 +357,22 @@ static void mdss_dsi_20nm_phy_config(struct mdss_dsi_ctrl_pdata *ctrl_pdata)
+ 	MIPI_OUTP((ctrl_pdata->phy_io.base) + MDSS_DSI_DSIPHY_CTRL_0, 0x7f);
+ }
+ 
++/*
++ * The regulator is shared by both controllers and is set up once, but a power
++ * collapse with the panel on puts its registers back to their reset values.
++ * The core clocks must be on.
++ */
++static bool mdss_dsi_28nm_phy_regulator_lost(struct mdss_dsi_ctrl_pdata *ctrl)
++{
++	struct mdss_dsi_phy_ctrl *pd =
++		&(((ctrl->panel_data).panel_info.mipi).dsi_phy_db);
++	char __iomem *base = ctrl->phy_regulator_io.base;
++
++	return MIPI_INP(base + 0x4) != pd->regulator[1] ||
++		MIPI_INP(base + 0x8) != pd->regulator[2] ||
++		MIPI_INP(base + 0x18) != pd->regulator[6];
++}
++
+ static void mdss_dsi_phy_regulator_ctrl(struct mdss_dsi_ctrl_pdata *ctrl,
+ 	bool enable)
+ {
+@@ -388,7 +404,8 @@ static void mdss_dsi_phy_regulator_ctrl(struct mdss_dsi_ctrl_pdata *ctrl,
+ 			if (mdss_dsi_is_hw_config_single(sdata) ||
+ 				(mdss_dsi_is_ctrl_clk_master(ctrl) &&
+ 					pinfo->ulps_suspend_enabled) ||
+-				(other_ctrl && !other_ctrl->is_phyreg_enabled))
++				(other_ctrl && !other_ctrl->is_phyreg_enabled) ||
++				mdss_dsi_28nm_phy_regulator_lost(ctrl))
+ 				mdss_dsi_28nm_phy_regulator_enable(ctrl);
+ 		}
+ 		ctrl->is_phyreg_enabled = 1;
+-- 
+2.34.1
+

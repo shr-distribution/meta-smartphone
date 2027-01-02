@@ -1,0 +1,50 @@
+From c7fc4b90c793f2fb2f82d54fd6f3103db2b2dba2 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sun, 27 Dec 2026 15:46:14 +0100
+Subject: [PATCH 02/13] netfilter: nf_conntrack: number the per-net slab caches
+
+Each network namespace gets its own conntrack slab cache, named after
+the namespace's address with %pK. Under kptr_restrict that prints
+zeros, so every namespace made after boot asked for the same cache
+name, nf_conntrack_00000000. SLUB's sysfs entry for it then goes away
+with the first of those namespaces, and destroying the next one hits
+BUG_ON(sd->s_flags & SYSFS_FLAG_REMOVED) in sysfs_remove_one():
+
+  kernel BUG at fs/sysfs/dir.c:534!
+  kmem_cache_destroy <- nf_conntrack_cleanup <- cleanup_net
+
+That is every stop of a container with its own network namespace, such
+as Waydroid's. Number the caches instead, which needs no address at
+all.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ net/netfilter/nf_conntrack_core.c | 6 +++++-
+ 1 file changed, 5 insertions(+), 1 deletion(-)
+
+diff --git a/net/netfilter/nf_conntrack_core.c b/net/netfilter/nf_conntrack_core.c
+index 035318a0..288f64f9 100644
+--- a/net/netfilter/nf_conntrack_core.c
++++ b/net/netfilter/nf_conntrack_core.c
+@@ -1680,6 +1680,8 @@ void nf_conntrack_init_end(void)
+ #define DYING_NULLS_VAL		((1<<30)+1)
+ #define TEMPLATE_NULLS_VAL	((1<<30)+2)
+ 
++static atomic_t nf_conntrack_slab_id = ATOMIC_INIT(0);
++
+ int nf_conntrack_init_net(struct net *net)
+ {
+ 	int ret;
+@@ -1694,7 +1696,9 @@ int nf_conntrack_init_net(struct net *net)
+ 		goto err_stat;
+ 	}
+ 
+-	net->ct.slabname = kasprintf(GFP_KERNEL, "nf_conntrack_%pK", net);
++	/* %pK prints zeros under kptr_restrict: number the caches instead */
++	net->ct.slabname = kasprintf(GFP_KERNEL, "nf_conntrack_%u",
++				     (unsigned int)atomic_inc_return(&nf_conntrack_slab_id));
+ 	if (!net->ct.slabname) {
+ 		ret = -ENOMEM;
+ 		goto err_slabname;

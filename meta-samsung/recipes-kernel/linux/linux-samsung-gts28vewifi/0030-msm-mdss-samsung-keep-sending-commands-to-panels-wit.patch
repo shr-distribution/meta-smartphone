@@ -1,0 +1,56 @@
+From 9cca11cf62fdb5df301e7e5e829ec1c04e18d209 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Sat, 2 Jan 2027 16:35:52 +0400
+Subject: [PATCH] msm: mdss: samsung: keep sending commands to panels without
+ ALPM
+
+Entering a low power (always-on) mode marks the panel as low power, and
+every command that is not for ALPM is dropped from then on. Coming back,
+the power state is already "on" when mdss_dsi_unblank looks at it, so the
+mark is never cleared. The brightness then stays where it was until the
+panel is fully switched off and on.
+
+The SM-T713's panel has no ALPM/HLPM enabled and stays fully on in this
+mode, so do not mark it. This also lets the brightness change in the
+always-on mode.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/video/msm/mdss/mdss_dsi_panel.c | 12 ++++++++++--
+ 1 file changed, 10 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/video/msm/mdss/mdss_dsi_panel.c b/drivers/video/msm/mdss/mdss_dsi_panel.c
+index b37a2807..490d281c 100644
+--- a/drivers/video/msm/mdss/mdss_dsi_panel.c
++++ b/drivers/video/msm/mdss/mdss_dsi_panel.c
+@@ -1009,6 +1009,9 @@ static int mdss_dsi_panel_low_power_config(struct mdss_panel_data *pdata,
+ {
+ 	struct mdss_dsi_ctrl_pdata *ctrl = NULL;
+ 	struct mdss_panel_info *pinfo;
++#if defined(CONFIG_FB_MSM_MDSS_SAMSUNG)
++	struct samsung_display_driver_data *vdd;
++#endif
+ 
+ 	if (pdata == NULL) {
+ 		pr_err("%s: Invalid input data\n", __func__);
+@@ -1022,8 +1025,13 @@ static int mdss_dsi_panel_low_power_config(struct mdss_panel_data *pdata,
+ 	pr_debug("%s: ctrl=%pK ndx=%d enable=%d\n", __func__, ctrl, ctrl->ndx,
+ 		enable);
+ #if defined(CONFIG_FB_MSM_MDSS_SAMSUNG)
+-	/* Any panel specific low power commands/config */
+-	if (enable)
++	vdd = pdata->panel_private;
++
++	/*
++	 * Without ALPM/HLPM the panel stays as it is, and has to take all
++	 * commands: brightness changes were dropped, also after unblanking.
++	 */
++	if (enable && vdd && vdd->dtsi_data[DISPLAY_1].panel_lpm_enable)
+ 		pinfo->blank_state = MDSS_PANEL_BLANK_LOW_POWER;
+ 	else
+ 		pinfo->blank_state = MDSS_PANEL_BLANK_UNBLANK;
+-- 
+2.34.1
+

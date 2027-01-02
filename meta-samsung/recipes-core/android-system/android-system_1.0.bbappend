@@ -59,3 +59,15 @@ do_install:append:goyavewifi() {
 }
 
 FILES:${PN}:append:goyavewifi = " ${localstatedir}/lib/lxc/android/stubbed-services.d/goyavewifi"
+
+# SM-T713: the list of vendor services to stub out (see the file for why). 50-stub-services picks it by the
+# codename in the vendor build.prop, gts28vewifi, from stubbed-services.d.
+SRC_URI:append:gts28vewifi = " file://stubbed-services-gts28vewifi"
+
+do_install:append:gts28vewifi() {
+    install -d ${D}${localstatedir}/lib/lxc/android/stubbed-services.d
+    install -m 0644 ${UNPACKDIR}/stubbed-services-gts28vewifi \
+        ${D}${localstatedir}/lib/lxc/android/stubbed-services.d/gts28vewifi
+}
+
+FILES:${PN}:append:gts28vewifi = " ${localstatedir}/lib/lxc/android/stubbed-services.d/gts28vewifi"

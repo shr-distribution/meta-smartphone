@@ -1,0 +1,8 @@
+# libgps.utils.so uses set_sched_policy without naming the library that has it now, libprocessgroup, and that is
+# not one HALIUM_LEGACY_LD_SHIMS can add.
+service vendor.gnss_service /vendor/bin/hw/android.hardware.gnss@1.0-service
+    interface android.hardware.gnss@1.0::IGnss default
+    class hal
+    user gps
+    group system gps radio
+    setenv LD_PRELOAD libprocessgroup.so

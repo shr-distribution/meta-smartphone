@@ -1,0 +1,7 @@
+# Android modules the host mounts next to the runtime, art, i18n and vndk ones.
+#
+# libdroidmedia.so, which gst-droid loads on the host for the camera app, links libstagefright and through it the
+# codec libraries in these two (libcom.android.media.swcodec.apexcodecs.so, ...). mount-android.sh reads this before
+# the container starts; later the container's apexd has its own loop device on the files.
+com.android.media
+com.android.media.swcodec

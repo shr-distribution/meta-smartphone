@@ -1,0 +1,146 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 20:35:32 +0400
+Subject: [PATCH] qcacld-2.0: give the firmware a changed MAC address
+
+The driver hands the address to the firmware when it opens the SME session,
+at load, and keeps the session while the interface is down. A later
+ndo_set_mac_address only changed the host side and returned 0: the AP then
+answered the old address, the stack saw the EAPOL frames as PACKET_OTHERHOST
+and the 4-way handshake timed out (reason 15). connman gives every network an
+address of its own, so no network could be joined.
+
+For a station whose interface is down, close the session and open it with the
+new address. Refuse the change otherwise, and if the new session fails;
+connman then uses the hardware address.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c   | 96 +++++++++++++++++++
+ 1 file changed, 96 insertions(+)
+
+diff --git a/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c b/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c
+index 1d94e3cc..2b561d83 100644
+--- a/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c
++++ b/drivers/net/wireless/qcacld-2.0/CORE/HDD/src/wlan_hdd_main.c
+@@ -10073,6 +10073,90 @@ VOS_STATUS hdd_read_cfg_file(v_VOID_t *pCtx, char *pFileName,
+    return VOS_STATUS_SUCCESS;
+ }
+ 
++static eHalStatus hdd_smeCloseSessionCallback(void *pContext);
++
++/* Open the SME session of a station with macAddressCurrent, see
++ * hdd_init_station_mode(), and set what hdd_open_adapter() sets per vdev.
++ */
++static int hdd_open_sta_session(hdd_context_t *hdd_ctx, hdd_adapter_t *adapter)
++{
++	tANI_U32 type, sub_type;
++
++	if (VOS_STATUS_SUCCESS != vos_get_vdev_types(adapter->device_mode,
++						     &type, &sub_type))
++		return -EINVAL;
++
++	INIT_COMPLETION(adapter->session_open_comp_var);
++	sme_SetCurrDeviceMode(hdd_ctx->hHal, adapter->device_mode);
++	if (!HAL_STATUS_SUCCESS(sme_OpenSession(hdd_ctx->hHal,
++				hdd_smeRoamCallback, adapter,
++				(tANI_U8 *)&adapter->macAddressCurrent,
++				&adapter->sessionId, type, sub_type)))
++		return -EIO;
++	if (!wait_for_completion_timeout(&adapter->session_open_comp_var,
++			msecs_to_jiffies(WLAN_WAIT_TIME_SESSIONOPENCLOSE)))
++		return -ETIMEDOUT;
++
++#ifdef QCA_LL_TX_FLOW_CT
++	WLANTL_RegisterTXFlowControl(hdd_ctx->pvosContext, hdd_tx_resume_cb,
++				     adapter->sessionId, (void *)adapter);
++#endif
++	if (!hdd_ctx->cfg_ini->enable2x2)
++		/* DTIM 1 chain Rx off, as in hdd_open_adapter() */
++		process_wma_set_command((int)adapter->sessionId,
++					(int)WMI_STA_SMPS_PARAM_CMDID,
++					0x5 << 29, VDEV_CMD);
++	process_wma_set_command((int)adapter->sessionId,
++				(int)GEN_VDEV_PARAM_AMSDU,
++				(int)hdd_ctx->cfg_ini->max_amsdu_num, GEN_CMD);
++	process_wma_set_command((int)adapter->sessionId,
++				(int)WMI_VDEV_PARAM_ENABLE_RTSCTS,
++				hdd_ctx->cfg_ini->rts_profile, VDEV_CMD);
++	return 0;
++}
++
++/* Give the firmware a new address for a station whose interface is down.
++ * If it does not work, the session is opened with the old address again.
++ */
++static int hdd_reopen_session_with_mac(hdd_context_t *hdd_ctx,
++				       hdd_adapter_t *adapter, const void *mac)
++{
++	v_MACADDR_t old = adapter->macAddressCurrent;
++	int ret;
++
++	if (WLAN_HDD_INFRA_STATION != adapter->device_mode ||
++	    VOS_FTM_MODE == vos_get_conparam())
++		return -EOPNOTSUPP;
++	if (!is_valid_ether_addr(mac))
++		return -EADDRNOTAVAIL;
++	if (netif_running(adapter->dev) ||
++	    test_bit(DEVICE_IFACE_OPENED, &adapter->event_flags) ||
++	    hdd_connIsConnected(WLAN_HDD_GET_STATION_CTX_PTR(adapter)))
++		return -EBUSY;
++
++	INIT_COMPLETION(adapter->session_close_comp_var);
++	if (eHAL_STATUS_SUCCESS != sme_CloseSession(hdd_ctx->hHal,
++				adapter->sessionId,
++				hdd_smeCloseSessionCallback, adapter))
++		return -EIO;
++	if (!wait_for_completion_timeout(&adapter->session_close_comp_var,
++			msecs_to_jiffies(WLAN_WAIT_TIME_SESSIONOPENCLOSE))) {
++		hddLog(LOGE, FL("session %d was not closed"),
++		       adapter->sessionId);
++		return -ETIMEDOUT;
++	}
++
++	memcpy(&adapter->macAddressCurrent, mac, ETH_ALEN);
++	ret = hdd_open_sta_session(hdd_ctx, adapter);
++	if (ret) {
++		hddLog(LOGE, FL("no session with the new address: %d"), ret);
++		adapter->macAddressCurrent = old;
++		if (-ETIMEDOUT != ret && hdd_open_sta_session(hdd_ctx, adapter))
++			hddLog(LOGE, FL("no session with the old one either"));
++	}
++	return ret;
++}
++
+ /**
+  * __hdd_set_mac_address() - HDD set mac address
+  * @dev: pointer to net_device structure
+@@ -10081,6 +10165,9 @@ VOS_STATUS hdd_read_cfg_file(v_VOID_t *pCtx, char *pFileName,
+  * This function sets the user specified mac address using
+  * the command ifconfig wlanX hw ether <mac adress>.
+  *
++ * The firmware gets the address only when the SME session is opened, and the
++ * session stays open while the interface is down, so a change needs a new one.
++ *
+  * Return: 0 for success.
+  */
+ static int __hdd_set_mac_address(struct net_device *dev, void *addr)
+@@ -10097,6 +10184,15 @@ static int __hdd_set_mac_address(struct net_device *dev, void *addr)
+ 	if (0 != ret)
+ 		return ret;
+ 
++	if (test_bit(SME_SESSION_OPENED, &pAdapter->event_flags) &&
++	    memcmp(&pAdapter->macAddressCurrent, psta_mac_addr->sa_data,
++		   ETH_ALEN)) {
++		ret = hdd_reopen_session_with_mac(hdd_ctx, pAdapter,
++						  psta_mac_addr->sa_data);
++		if (ret)
++			return ret;
++	}
++
+ 	memcpy(&pAdapter->macAddressCurrent, psta_mac_addr->sa_data, ETH_ALEN);
+ 	memcpy(dev->dev_addr, psta_mac_addr->sa_data, ETH_ALEN);
+ 
+-- 
+2.34.1
+

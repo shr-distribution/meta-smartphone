@@ -1,0 +1,4 @@
+# The GSI's init.rc starts casefolding_remover on post-fs-data and waits for ro.casefolding.adjusted. This GSI has no such
+# service, so init stood still until start-android-hals.sh had waited 5 s, set the property itself and slept 3 s more.
+on init
+    setprop ro.casefolding.adjusted 1

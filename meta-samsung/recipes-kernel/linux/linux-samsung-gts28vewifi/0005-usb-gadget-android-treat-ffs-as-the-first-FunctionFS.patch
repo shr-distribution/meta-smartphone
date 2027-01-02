@@ -1,0 +1,68 @@
+From 6c9df4b07a45878500b59277e52db7496fb355c9 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sat, 10 Oct 2026 07:04:22 +0200
+Subject: [PATCH 05/13] usb: gadget: android: treat "ffs" as the first
+ FunctionFS alias
+
+This android.c clones the "ffs" function into per-alias instances, each
+with its own functionfs_config, and functions_store() only picks such an
+instance for a name listed in f_ffs/aliases. The "ffs" function itself is
+the template and has no config: when it is named, enable_store() calls
+ffs_function_enable() with f->config NULL and the kernel oopses.
+
+Google's android.c takes "ffs" and maps the aliases to it, and setup
+scripts written for it write "f_ffs/aliases adb" and "functions ffs".
+LuneOS' android-gadget-setup does, and on the Nexus 5X it oopsed in
+ffs_function_enable+0xc ("Unable to handle kernel NULL pointer dereference
+at virtual address 00000000", Comm: android-gadget-).
+
+Take "ffs" as the first alias. Without aliases, refuse it with a message
+instead of reaching the NULL config.
+
+Upstream-Status: Inappropriate [MSM 3.10 vendor kernel]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ drivers/usb/gadget/android.c | 23 +++++++++++++++++++++++
+ 1 file changed, 23 insertions(+)
+
+diff --git a/drivers/usb/gadget/android.c b/drivers/usb/gadget/android.c
+index f31ef2e3..f398c72d 100644
+--- a/drivers/usb/gadget/android.c
++++ b/drivers/usb/gadget/android.c
+@@ -3411,6 +3411,7 @@ functions_store(struct device *pdev, struct device_attribute *attr,
+ 	char *name;
+ 	char buf[256], *b;
+ 	char aliases[256], *a;
++	char ffs_name[256], *first;
+ 	int err;
+ 	int is_ffs;
+ 	int ffs_enabled = 0;
+@@ -3456,6 +3457,28 @@ functions_store(struct device *pdev, struct device_attribute *attr,
+ 		curr_conf = curr_conf->next;
+ 		while (conf_str) {
+ 			name = strsep(&conf_str, ",");
++
++			/*
++			 * "ffs" is the template the per-alias FunctionFS
++			 * instances are copied from and has no config of its
++			 * own: enabling it dereferenced a NULL config in
++			 * ffs_function_enable(). Google's android.c takes
++			 * "ffs" and maps aliases to it, and setup scripts
++			 * written for it (LuneOS' android-gadget-setup) write
++			 * "ffs"; give them the first alias instead.
++			 */
++			if (!strcmp(name, "ffs")) {
++				strlcpy(aliases, dev->ffs_aliases, sizeof(aliases));
++				a = strim(aliases);
++				first = strsep(&a, ",");
++				if (!first || !*first) {
++					pr_err("android_usb: \"ffs\" needs f_ffs/aliases\n");
++					continue;
++				}
++				strlcpy(ffs_name, first, sizeof(ffs_name));
++				name = ffs_name;
++			}
++
+ 			is_ffs = 0;
+ 			strlcpy(aliases, dev->ffs_aliases, sizeof(aliases));
+ 			a = aliases;

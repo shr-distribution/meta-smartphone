@@ -1,0 +1,72 @@
+From 8cff67987644085fd14a55c72910d2fbc998b5ec Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Sat, 2 Jan 2027 16:50:58 +0400
+Subject: [PATCH] Input: tc350k: leave out LED commands that change nothing
+
+The lights of the keys are on or off, and the driver takes any brightness
+for on. LuneOS sets them with the brightness of the screen, so each step
+of its slider sent "on" again and slept 50 ms: 15 steps a second, and the
+screen kept changing after the finger had stopped.
+
+Remember the last command, until the chip's power is switched.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/input/keyboard/tc350k.c | 22 +++++++++++++++-------
+ 1 file changed, 15 insertions(+), 7 deletions(-)
+
+diff --git a/drivers/input/keyboard/tc350k.c b/drivers/input/keyboard/tc350k.c
+index 976028f3..518bb1ad 100644
+--- a/drivers/input/keyboard/tc350k.c
++++ b/drivers/input/keyboard/tc350k.c
+@@ -299,6 +299,7 @@ struct tc300k_data {
+ 	bool glove_mode;
+ 	bool factory_mode;
+ 	bool led_on;
++	u8 led_cmd;	/* last LED command since power on, 0: none */
+ 	int en_gpio;
+ 	int (*power) (struct tc300k_data *data, bool on);
+ 
+@@ -559,6 +560,9 @@ int tc300k_touchkey_power(struct tc300k_data *data, bool on)
+ 
+ 	}
+ 
++	/* The chip starts with its light off. */
++	data->led_cmd = 0;
++
+ 	gpio_direction_output(data->pdata->en_gpio, on);
+ 	
+ /*
+@@ -761,16 +765,20 @@ static ssize_t tc300k_led_control(struct device *dev,
+ 		return count;
+ 	}
+ 
+-	if (scan_buffer == 1) {
+-		dev_notice(&client->dev, "[TK] led on\n");
+-		cmd = TC300K_CMD_LED_ON;
+-	} else {
+-		dev_notice(&client->dev, "[TK] led off\n");
+-		cmd = TC300K_CMD_LED_OFF;
+-	}
++	/*
++	 * The screen's brightness comes here at each step of its slider, and a
++	 * command takes 50 ms: leave out those that change nothing.
++	 */
++	cmd = scan_buffer ? TC300K_CMD_LED_ON : TC300K_CMD_LED_OFF;
++	if (cmd == data->led_cmd)
++		return count;
++
++	dev_notice(&client->dev, "[TK] led %s\n", scan_buffer ? "on" : "off");
+ 	ret = i2c_smbus_write_byte_data(client, TC300K_CMD_ADDR, cmd);
+ 	if (ret < 0)
+ 		dev_err(&client->dev, "[TK] %s fail(%d)\n", __func__, ret);
++	else
++		data->led_cmd = cmd;
+ 
+ 	msleep(TC300K_CMD_DELAY);
+ 
+-- 
+2.34.1
+

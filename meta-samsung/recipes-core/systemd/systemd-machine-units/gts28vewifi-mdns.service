@@ -1,0 +1,13 @@
+[Unit]
+Description=Pause mDNS while the display is off, so that the SM-T713 can sleep
+After=luna-displaymanager.service ls-hubd.service avahi-daemon.service
+Wants=luna-displaymanager.service
+
+[Service]
+ExecStart=/usr/libexec/gts28vewifi-mdns.sh
+ExecStopPost=/usr/libexec/gts28vewifi-mdns.sh resume
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

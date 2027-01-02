@@ -1,0 +1,18 @@
+[Unit]
+Description=Start the built-in qcacld WLAN driver
+# The driver asks the container's ueventd for its firmware. Before wlan-dynamic-start, which waits 20 s for
+# a /dev/wlan this driver does not have, and then only knows the PCIe cnss driver, not cnss_sdio.
+After=android-system.service
+Before=wlan-dynamic-start.service wlan-suspend-mode.service wpa-supplicant.service connman.service
+Conflicts=shutdown.target actdead.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=60
+# On Android the Wi-Fi HAL writes this when Wi-Fi is switched on. The driver ignores a second write of the same
+# mode, so it is written once.
+ExecStart=/bin/sh -c 'echo sta > /sys/module/wlan/parameters/fwpath; n=0; while [ ! -e /sys/class/net/wlan0 ] && [ $n -lt 30 ]; do sleep 1; n=$((n+1)); done; [ -e /sys/class/net/wlan0 ]'
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Tue, 29 Dec 2026 21:16:59 +0400
+Subject: [PATCH] power: reset: msm: restart with a reason when none is given
+
+A plain reboot(2) with the USB cable in ended in the bootloader's charging
+mode, so the tablet looked switched off. With the reason "reboot" it came
+back to the system (one try, 29 Dec 2026).
+
+Upstream-Status: Inappropriate [vendor kernel driver]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ drivers/power/reset/msm-poweroff.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/drivers/power/reset/msm-poweroff.c b/drivers/power/reset/msm-poweroff.c
+index 4920512f..698617bb 100644
+--- a/drivers/power/reset/msm-poweroff.c
++++ b/drivers/power/reset/msm-poweroff.c
+@@ -218,6 +218,14 @@ static void msm_restart_prepare(const char *cmd)
+ {
+ 	bool need_warm_reset = false;
+ 
++	/*
++	 * Without a reason Samsung's bootloader takes the hard reset for a
++	 * power-on by the charger when a cable is in, and stays in its
++	 * charging mode. "reboot" is what Android passes.
++	 */
++	if (!in_panic && (cmd == NULL || cmd[0] == '\0'))
++		cmd = "reboot";
++
+ #ifdef CONFIG_MSM_DLOAD_MODE
+ 
+ 	/* Write download mode flags if we're panic'ing
+-- 
+2.34.1
+

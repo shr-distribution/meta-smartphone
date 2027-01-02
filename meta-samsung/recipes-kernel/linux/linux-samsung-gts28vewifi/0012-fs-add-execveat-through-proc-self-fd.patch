@@ -1,0 +1,128 @@
+From 5f61e02ffce4f4273e57562f1247b43b03a0a5cd Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Sun, 27 Dec 2026 20:10:15 +0400
+Subject: [PATCH 12/13] fs: add execveat() through /proc/self/fd
+
+From shr-distribution/linux 9d6307cbda69, syscall table adapted.
+
+Upstream-Status: Inappropriate [old vendor tree]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ fs/exec.c                         | 70 +++++++++++++++++++++++++++++++
+ include/linux/syscalls.h          |  3 ++
+ include/uapi/asm-generic/unistd.h |  5 ++-
+ 3 files changed, 77 insertions(+), 1 deletion(-)
+
+diff --git a/fs/exec.c b/fs/exec.c
+index 39ea65a5..e071618d 100644
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1890,6 +1890,76 @@ SYSCALL_DEFINE3(execve,
+ 	}
+ 	return error;
+ }
++
++/*
++ * execveat() the way glibc's fexecve() emulated it before 3.19: by executing
++ * the /proc/self/fd/<fd> link of the descriptor, followed by the path when one
++ * is given. A glibc built for kernels from 4.9 on assumes the syscall and has
++ * no such fallback, so fexecve() returned ENOSYS here, and with it every
++ * program that re-executes itself from a memfd (lxc-attach).
++ *
++ * Differences from the 3.19 syscall: /proc has to be mounted in the caller's
++ * mount namespace, AT_SYMLINK_NOFOLLOW is refused with EINVAL, and a script
++ * run this way sees /proc/self/fd/<fd>, which is gone for its interpreter when
++ * the descriptor is close-on-exec (the 3.19 syscall refuses that case with
++ * ENOENT instead).
++ */
++SYSCALL_DEFINE5(execveat,
++		int, fd, const char __user *, filename,
++		const char __user *const __user *, argv,
++		const char __user *const __user *, envp,
++		int, flags)
++{
++	struct filename *path = NULL;
++	struct fd f;
++	char *name;
++	char c;
++	int error;
++
++	if (flags & ~AT_EMPTY_PATH)
++		return -EINVAL;
++	if (get_user(c, filename))
++		return -EFAULT;
++	if (!c && !(flags & AT_EMPTY_PATH))
++		return -ENOENT;
++	if (c) {
++		path = getname(filename);
++		if (IS_ERR(path))
++			return PTR_ERR(path);
++		if (fd == AT_FDCWD || path->name[0] == '/') {
++			error = do_execve(path->name, argv, envp);
++			goto out;
++		}
++	}
++
++	/* the descriptor itself (empty path), or a path relative to it */
++	if (fd < 0) {
++		error = fd == AT_FDCWD ? -EACCES : -EBADF;
++		goto out;
++	}
++	f = fdget(fd);
++	if (!f.file) {
++		error = -EBADF;
++		goto out;
++	}
++	fdput(f);
++
++	if (path)
++		name = kasprintf(GFP_KERNEL, "/proc/self/fd/%d/%s", fd, path->name);
++	else
++		name = kasprintf(GFP_KERNEL, "/proc/self/fd/%d", fd);
++	if (!name) {
++		error = -ENOMEM;
++		goto out;
++	}
++	error = do_execve(name, argv, envp);
++	kfree(name);
++out:
++	if (path)
++		putname(path);
++	return error;
++}
++
+ #ifdef CONFIG_COMPAT
+ asmlinkage long compat_sys_execve(const char __user * filename,
+ 	const compat_uptr_t __user * argv,
+diff --git a/include/linux/syscalls.h b/include/linux/syscalls.h
+index a0780080..6fc9a896 100644
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -841,6 +841,9 @@ asmlinkage long sys_clone(unsigned long, unsigned long, int __user *,
+ asmlinkage long sys_execve(const char __user *filename,
+ 		const char __user *const __user *argv,
+ 		const char __user *const __user *envp);
++asmlinkage long sys_execveat(int fd, const char __user *filename,
++		const char __user *const __user *argv,
++		const char __user *const __user *envp, int flags);
+ 
+ asmlinkage long sys_perf_event_open(
+ 		struct perf_event_attr __user *attr_uptr,
+diff --git a/include/uapi/asm-generic/unistd.h b/include/uapi/asm-generic/unistd.h
+index 32927998..1e8de3f9 100644
+--- a/include/uapi/asm-generic/unistd.h
++++ b/include/uapi/asm-generic/unistd.h
+@@ -708,9 +708,12 @@ __SYSCALL(__NR_getrandom, sys_getrandom)
+ 
+ #define __NR_memfd_create 279
+ __SYSCALL(__NR_memfd_create, sys_memfd_create)
++/* 280 is bpf, which this kernel does not have */
++#define __NR_execveat 281
++__SYSCALL(__NR_execveat, sys_execveat)
+ 
+ #undef __NR_syscalls
+-#define __NR_syscalls 280
++#define __NR_syscalls 282
+ 
+ /*
+  * All syscalls below here should go away really,

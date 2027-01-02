@@ -135,3 +135,64 @@ do_install:append:goyavewifi() {
 
 FILES:${PN}:append:goyavewifi = " ${nonarch_base_libdir}/udev/rules.d/70-goyavewifi.rules"
 SYSTEMD_SERVICE:${PN}:append:goyavewifi = " goyavewifi-bt-unblock.service goyavewifi-display-power.service"
+
+# SM-T713 (gts28vewifi): Wi-Fi start, sensors, microphone level, cameras and a few settings of this vendor. See the
+# files.
+S:gts28vewifi = "${UNPACKDIR}"
+
+SRC_URI:append:gts28vewifi = " \
+    file://gts28vewifi-wlan.service \
+    file://gts28vewifi-android-system-oops.conf \
+    file://gts28vewifi-sensorfwd-iio.conf \
+    file://sensord-gts28vewifi.conf \
+    file://gts28vewifi-android-host-apexes \
+    file://gts28vewifi-performance.sh \
+    file://gts28vewifi-performance.service \
+    file://gts28vewifi-cameras.sh \
+    file://gts28vewifi-cameras.service \
+    file://gts28vewifi-mdns.sh \
+    file://gts28vewifi-mdns.service \
+    file://gts28vewifi-avahi-paused.conf \
+    file://gts28vewifi-microphone.sh \
+    file://gts28vewifi-microphone.service \
+    file://90-gts28vewifi-alsa-restore.rules \
+"
+
+do_install:append:gts28vewifi() {
+    install -d ${D}${systemd_unitdir}/system/sensorfwd.service.d
+    install -m 0644 ${UNPACKDIR}/gts28vewifi-wlan.service ${D}${systemd_unitdir}/system/
+    install -m 0644 ${UNPACKDIR}/gts28vewifi-sensorfwd-iio.conf ${D}${systemd_unitdir}/system/sensorfwd.service.d/50-gts28vewifi-iio.conf
+
+    install -d ${D}${systemd_unitdir}/system/android-system.service.d
+    install -m 0644 ${UNPACKDIR}/gts28vewifi-android-system-oops.conf ${D}${systemd_unitdir}/system/android-system.service.d/50-gts28vewifi-oops.conf
+
+    # As on bullhead: the Adreno 510's 3.10 kgsl only maps GPU buffers below 3 GB, and webruntime reserves the
+    # low 4 GB unless this file exists. EGL then fails and WebAppMgr crashes every 10 s.
+    install -d ${D}${sysconfdir}/webruntime
+    touch ${D}${sysconfdir}/webruntime/no-low-4gb-reservation
+
+    install -d ${D}${sysconfdir}/sensorfw
+    install -m 0644 ${UNPACKDIR}/sensord-gts28vewifi.conf ${D}${sysconfdir}/sensorfw/
+
+    # The media APEXes on the host, for gst-droid (the camera app); see the file.
+    install -m 0644 ${UNPACKDIR}/gts28vewifi-android-host-apexes ${D}${sysconfdir}/android-host-apexes
+
+    # mDNS pauses while the display is off, see gts28vewifi-mdns.sh.
+    for u in service socket; do
+        install -d ${D}${systemd_unitdir}/system/avahi-daemon.$u.d
+        install -m 0644 ${UNPACKDIR}/gts28vewifi-avahi-paused.conf ${D}${systemd_unitdir}/system/avahi-daemon.$u.d/50-gts28vewifi-paused.conf
+    done
+
+    # No PC defaults for the sound chip; see the file.
+    install -d ${D}${sysconfdir}/udev/rules.d
+    install -m 0644 ${UNPACKDIR}/90-gts28vewifi-alsa-restore.rules ${D}${sysconfdir}/udev/rules.d/90-alsa-restore.rules
+
+    install -d ${D}${libexecdir}
+    for f in performance cameras mdns microphone; do
+        install -m 0755 ${UNPACKDIR}/gts28vewifi-$f.sh ${D}${libexecdir}/
+        install -m 0644 ${UNPACKDIR}/gts28vewifi-$f.service ${D}${systemd_unitdir}/system/
+    done
+}
+
+FILES:${PN}:append:gts28vewifi = " ${systemd_unitdir}/system/avahi-daemon.service.d ${systemd_unitdir}/system/avahi-daemon.socket.d ${systemd_unitdir}/system/sensorfwd.service.d ${systemd_unitdir}/system/android-system.service.d ${sysconfdir}/sensorfw ${sysconfdir}/webruntime/no-low-4gb-reservation ${sysconfdir}/android-host-apexes ${sysconfdir}/udev/rules.d/90-alsa-restore.rules ${libexecdir}"
+SYSTEMD_SERVICE:${PN}:append:gts28vewifi = " gts28vewifi-wlan.service gts28vewifi-performance.service gts28vewifi-cameras.service gts28vewifi-mdns.service gts28vewifi-microphone.service"

@@ -1,0 +1,42 @@
+From 976f43302680e5e213c53bd8b332f0a48f9a35e7 Mon Sep 17 00:00:00 2001
+From: Herman van Hazendonk <github.com@herrie.org>
+Date: Sat, 10 Oct 2026 13:26:14 +0200
+Subject: [PATCH 06/13] cpuset: limit the root's cpus_requested to the possible
+ CPUs
+
+cpuset_init() sets every bit of top_cpuset.cpus_requested, which is every
+CPU up to NR_CPUS, and the root's cpuset.cpus prints cpus_requested. With
+nr_cpus= below NR_CPUS (the Nexus 5X boots its four A53s of six CPUs) the
+root therefore claimed CPUs 0-5. LXC gives a new cgroup its parent's
+cpuset.cpus, and update_cpumask() refuses CPUs outside cpu_present_mask
+with EINVAL: "Failed to write cpu list to .../cpuset.cpus", for every
+monitor cgroup name LXC tried, and the Android container never started.
+
+Trim cpus_requested to cpu_possible_mask in cpuset_init_smp(), once the
+possible CPUs are known. Where nr_cpus= is not used nothing changes.
+
+Upstream-Status: Inappropriate [cpus_requested is an Android addition to this 3.10 tree]
+Signed-off-by: Herman van Hazendonk <github.com@herrie.org>
+---
+ kernel/cpuset.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/kernel/cpuset.c b/kernel/cpuset.c
+index b23ec2d7..6f8698c9 100644
+--- a/kernel/cpuset.c
++++ b/kernel/cpuset.c
+@@ -2281,6 +2281,14 @@ static struct notifier_block cpuset_track_online_nodes_nb = {
+ void __init cpuset_init_smp(void)
+ {
+ 	cpumask_copy(top_cpuset.cpus_allowed, cpu_active_mask);
++	/*
++	 * cpuset_init() set every bit up to NR_CPUS, and the root's cpuset.cpus
++	 * shows cpus_requested. With nr_cpus= below NR_CPUS that listed CPUs that
++	 * do not exist, and a child given its parent's list, as LXC does, was
++	 * refused with EINVAL by the cpu_present_mask check in update_cpumask().
++	 */
++	cpumask_and(top_cpuset.cpus_requested, top_cpuset.cpus_requested,
++		    cpu_possible_mask);
+ 	top_cpuset.mems_allowed = node_states[N_MEMORY];
+ 
+ 	register_hotmemory_notifier(&cpuset_track_online_nodes_nb);
