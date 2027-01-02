@@ -1,0 +1,34 @@
+From 952f52230072933ddc0738fa3eb0602822990b43 Mon Sep 17 00:00:00 2001
+From: luneos-port <port@localhost>
+Date: Sat, 2 Jan 2027 16:56:01 +0400
+Subject: [PATCH] ARM: dts: msm: AMS801HK01: the brightest level is 255
+
+The panel driver takes all levels above 255 for 255 (360 cd/m2), but the
+device tree offered 354, so the top 28% of a brightness slider changed
+nothing.
+
+Upstream-Status: Inappropriate [old vendor tree]
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../dsi_panel_S6E3HA2_AMS801HK01_qxga_octa_cmd.dtsi           | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/drivers/video/msm/mdss/samsung/S6E3HA2_AMS801HK01/dsi_panel_S6E3HA2_AMS801HK01_qxga_octa_cmd.dtsi b/drivers/video/msm/mdss/samsung/S6E3HA2_AMS801HK01/dsi_panel_S6E3HA2_AMS801HK01_qxga_octa_cmd.dtsi
+index 6d08ff12..e8c46704 100644
+--- a/drivers/video/msm/mdss/samsung/S6E3HA2_AMS801HK01/dsi_panel_S6E3HA2_AMS801HK01_qxga_octa_cmd.dtsi
++++ b/drivers/video/msm/mdss/samsung/S6E3HA2_AMS801HK01/dsi_panel_S6E3HA2_AMS801HK01_qxga_octa_cmd.dtsi
+@@ -127,8 +127,8 @@
+ 		/*qcom,mdss-dsi-pwm-gpio=*/
+ 
+ 		qcom,mdss-dsi-bl-min-level = <1>;
+-		qcom,mdss-dsi-bl-max-level = <354>;
+-		qcom,mdss-brightness-max-level = <354>;
++		qcom,mdss-dsi-bl-max-level = <255>;
++		qcom,mdss-brightness-max-level = <255>;
+ 		qcom,mdss-dsi-interleave-mode = <0>;
+ 		qcom,mdss-dsi-panel-type = "dsi_cmd_mode";
+ 
+-- 
+2.34.1
+

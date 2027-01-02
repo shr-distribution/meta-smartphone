@@ -57,3 +57,6 @@ deviceinfo_camera_front_rotation="0"
 # The glance (always-on display). The panel is AMOLED and command mode. Needs kernel patches 0028 and 0029: without them
 # the panel gets no frames after a suspend with it.
 deviceinfo_low_power_display="true"
+
+# CM3323 behind the front glass: it read 18-19 lux where a light meter app gave 245.
+deviceinfo_als_calibration="13"

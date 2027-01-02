@@ -83,6 +83,9 @@ SRC_URI = "git://github.com/ttabouch12/android_kernel_samsung_msm8976.git;branch
            file://0027-binfmt_elf-fix-calculations-for-bss-padding.patch \
            file://0028-msm-mdss-restore-pingpong-split-after-a-power-collap.patch \
            file://0029-msm-mdss-dsi-set-the-PHY-regulator-up-again-when-it-.patch \
+           file://0030-msm-mdss-samsung-keep-sending-commands-to-panels-wit.patch \
+           file://0031-Input-tc350k-leave-out-LED-commands-that-change-noth.patch \
+           file://0032-ARM-dts-msm-AMS801HK01-the-brightest-level-is-255.patch \
            file://luneos.cfg \
            "
 

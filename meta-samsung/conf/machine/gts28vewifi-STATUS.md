@@ -5,7 +5,7 @@ Samsung Galaxy Tab S2 8.0 Wi-Fi, 2016 (SM-T713, codename `gts28vewifi`). Qualcom
 Approach: Halium with the arm64 GSI over a vendor converted from LineageOS 18.1, modelled on `a3-2015-halium` (Samsung boot
 image) and `bullhead-halium` (64-bit, 3.10, converted vendor).
 
-State (30 Dec 2026): LuneOS runs on one tablet (board revision 5), first started on 29 Dec 2026. Nobody else has tried it.
+State (2 Jan 2027): LuneOS runs on one tablet (board revision 5), first started on 29 Dec 2026. Nobody else has tried it.
 The SM-T813 (`gts210vewifi`) and the LTE models are other devices: do not install this on them.
 
 ## What works, tried on the tablet
@@ -20,7 +20,9 @@ The SM-T813 (`gts210vewifi`) and the LTE models are other devices: do not instal
 | Fingerprint | works |
 | Hardware keys and their lights | work |
 | Video decoding and encoding on the chip | work with a 720p H.264 test in GStreamer; not tried in the video app |
-| Accelerometer, light sensor | work |
+| Accelerometer | works |
+| Light sensor, automatic brightness | work. `deviceinfo_als_calibration` comes from one reading against a light meter app on a phone (245 lux, sensor 18 to 19); bright light is not checked |
+| Brightness | full range since kernel patches 0030 to 0032: it stuck when something other than the power key woke the screen from Glance, lagged behind the slider, and did not change above 72 % |
 | Glance (always-on display) | works. After a suspend with the panel on, the display driver did not restore the second DSI link and the shared DSI PHY regulator (kernel patches 0028 and 0029). On battery: 18 suspends in about 14 minutes, no display fault. A whole night with it, and its battery use, are not tested |
 | Compass | gives values; direction not checked |
 | Suspend | works: 100 % to 92 % in 8 1/4 h with the screen off |
@@ -44,7 +46,7 @@ SELinux is permissive.
 ## Sources
 
 - Kernel: github.com/ttabouch12/android_kernel_samsung_msm8976, branch `t813-performance`, with the patches in the recipe.
-  Its device trees for this tablet are identical to those of the LineageOS 18.1 boot image.
+  Its device trees for this tablet are those of the LineageOS 18.1 boot image, except for the highest brightness level (patch 0032).
 - Vendor: retiredtab's LineageOS 18.1, `lineage-18.1-20260804-UNOFFICIAL-gts28vewifi.zip`, sha256
   `03157d16287ca4c16ed7375726ee7f4cffd0e8f6323aa5500ed7d36ebde47d26`, from the XDA thread "[UNOFFICIAL][ROM]BETA LineageOS
   18.1 for SM-T713". The device tarball is its system.img, packed unchanged.
